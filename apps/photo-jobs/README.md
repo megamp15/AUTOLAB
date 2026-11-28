@@ -27,12 +27,17 @@ History puts them back. A Live Photo's other half and a sidecar go along and are
 file inside an event goes alone, not the whole event; a name that is taken gets `_1`. Any folder inside the media folder is allowed except `_inbox`. "Back to the
 sorter's choice" in the same dialog undoes it for what is shown and ticked.
 
+**Copy to … too**, in the same dialog, keeps the files where the sorter chose and puts a copy in the
+folder as well: a reflink, the same blocks stored once, so a photo can be in both your library and
+the family folder at no extra space. Undo removes the copy only if it is still identical.
+
 Where things are put decides what happens to them:
 
 - `_inbox/loose/` each photo and video is dated by ExifTool and filed in `library/YYYY/MM/`.
 - `_inbox/events/<folder>` each folder moves whole into the month most of its photos are from (or the month before, if it has at least half as many there).
 - `library/YYYY/<folder>` a folder directly in a year is an event too.
 - Photos with no recording time go to `_no_date/`; copies of photos already filed go to `_duplicates/` beside the kept copy.
+- `_family/` is the family's shared folder (`/volume1/media` on the NAS), mounted here so photos can be sent to it, or copied to it for photos that belong in both. Immich does not see it, and duplicate scans and empty-folder clean-up leave it alone.
 - `_trash/` is where anything you or the tool decide to get rid of waits: it holds the same folder path it came from, so you can see where each file was. Photo Jobs never empties it. Look through it and delete from the file manager when you are sure; Undo in History puts files back. It is left out of duplicate scans.
 - A **Live Photo** (a HEIC/JPEG and the MOV beside it with the same name) is one photo: dated by the still, named alike, a duplicate only when both halves are, and ticked or unticked together. See `photo_jobs/pairs.py`.
 

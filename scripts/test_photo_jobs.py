@@ -16,6 +16,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 import uuid
 import zipfile
 from pathlib import Path
@@ -245,6 +246,91 @@ class OwnFolder(Library):
         with self.assertRaises(ValueError):
             core.send_to_folder(self.cfg, plan, self.keys(plan), '../out')
         self.assertFalse(any('planned' in m for m in plan['moves']))
+
+
+class FamilyFolder(OwnFolder):
+    """The family's shared folder, mounted at _family: a place to send photos, or a copy of them."""
+
+    def setUp(self):
+        super().setUp()
+        (self.root / core.FAMILY).mkdir()
+        real = os.rename
+
+        def across_mount(src, dst):   # like the real mount: no rename into or out of _family
+            fam = str(self.root / core.FAMILY)
+            if (str(src).startswith(fam)) != (str(dst).startswith(fam)):
+                raise OSError(18, 'Invalid cross-device link')
+            return real(src, dst)
+        patcher = mock.patch('os.rename', across_mount)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_the_folder_browser_lists_what_is_inside_a_folder_and_hides_the_inbox_and_system_folders(self):
+        self.put('_family/2024_04_Pakistan/a.jpg', 'x')
+        self.assertEqual(core.subfolders(self.cfg), ['_family'])
+        self.assertEqual(core.subfolders(self.cfg, '_family'), ['2024_04_Pakistan'])
+
+    def test_sent_to_the_family_folder_the_file_is_copied_across_the_mount_and_removed_here(self):
+        plan = self.plan()
+        before = self.tree()
+        core.send_to_folder(self.cfg, plan, self.keys(plan, types=['heic']), '_family/2025_06_Trip')
+        run = self.apply(plan)
+        self.assertEqual([m['status'] for m in run['moves']].count('error'), 0)
+        self.assertIn('_family/2025_06_Trip/IMG_1.HEIC', self.tree())
+        self.assertIn('_family/2025_06_Trip/IMG_1.MOV', self.tree())
+        self.assertNotIn('_inbox/loose/IMG_1.HEIC', self.tree())
+        self.assertEqual((self.root / '_family/2025_06_Trip/IMG_1.MOV').read_text(), 'clip')
+        core.undo_run(self.cfg, run)
+        self.assertEqual(self.tree(), before)
+        self.assertTrue((self.root / core.FAMILY).is_dir())
+
+    def test_copy_there_too_keeps_the_sorters_place_and_adds_a_copy_of_both_halves(self):
+        plan = self.plan()
+        self.assertEqual(core.send_to_folder(self.cfg, plan, self.keys(plan, types=['heic']), '_family/2025_06_Trip', copy=True), 2)
+        self.assertEqual(plan['stats']['kinds'].get('folder'), None)
+        self.apply(plan)
+        tree = self.tree()
+        for name, body in (('IMG_1.HEIC', 'still'), ('IMG_1.MOV', 'clip')):
+            self.assertIn(f'library/2025/06/{name}', tree)
+            self.assertEqual((self.root / f'_family/2025_06_Trip/{name}').read_text(), body)
+
+    def test_undo_removes_the_copy_and_puts_the_original_back(self):
+        plan = self.plan()
+        before = self.tree()
+        core.send_to_folder(self.cfg, plan, self.keys(plan, types=['jpg']), '_family/Trip', copy=True)
+        core.undo_run(self.cfg, self.apply(plan))
+        self.assertEqual(self.tree(), before)
+
+    def test_undo_leaves_a_copy_someone_has_changed_since(self):
+        plan = self.plan()
+        core.send_to_folder(self.cfg, plan, self.keys(plan, types=['jpg']), '_family/Trip', copy=True)
+        run = self.apply(plan)
+        (self.root / '_family/Trip/IMG_2.JPG').write_text('edited by the family')
+        result = core.undo_run(self.cfg, run)
+        self.assertEqual((self.root / '_family/Trip/IMG_2.JPG').read_text(), 'edited by the family')
+        self.assertIn('_inbox/loose/IMG_2.JPG', self.tree())
+        self.assertTrue(any(s['path'] == '_family/Trip/IMG_2.JPG' for s in result['skipped']))
+
+    def test_back_to_the_sorters_choice_drops_the_copy(self):
+        plan = self.plan()
+        before = json.dumps(plan, sort_keys=True)
+        core.send_to_folder(self.cfg, plan, self.keys(plan, types=['jpg']), '_family/Trip', copy=True)
+        self.assertEqual(core.send_to_folder(self.cfg, plan, self.keys(plan, types=['jpg']), ''), 1)
+        self.assertEqual(json.dumps(plan, sort_keys=True), before)
+
+    def test_a_copy_is_not_made_over_a_file_already_there(self):
+        self.put('_family/Trip/IMG_2.JPG', 'the family copy')
+        plan = self.plan()
+        core.send_to_folder(self.cfg, plan, self.keys(plan, types=['jpg']), '_family/Trip', copy=True)
+        self.assertEqual([m['also'] for m in plan['moves'] if m.get('also')], ['_family/Trip/IMG_2_1.JPG'])
+
+    def test_duplicate_scans_and_empty_folder_clean_up_leave_the_family_folder_alone(self):
+        self.put('library/2025/06/IMG_7.JPG', 'same bytes', '2025-06')
+        self.put('_family/Trip/IMG_7.JPG', 'same bytes')
+        (self.root / '_family/Empty on purpose').mkdir()
+        self.assertEqual(core.plan_duplicates(self.cfg)['groups'], [])
+        self.sort()
+        self.assertTrue((self.root / '_family/Empty on purpose').is_dir())
 
 
 class Unchanged(Library):

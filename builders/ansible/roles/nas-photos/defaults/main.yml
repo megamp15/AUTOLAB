@@ -7,6 +7,10 @@
 autolab_photos_root: /volume1/docker/photo-jobs
 autolab_photos_project: photo-jobs
 autolab_photos_media: /home/Mahir/media
+# The family's shared folder, mounted inside the media folder as _family so "Send to a folder" can
+# put photos there (or a copy, for photos that belong in both). Immich never sees it: the mount is
+# only in this container. Duplicate scans and empty-folder clean-up leave it alone.
+autolab_photos_family: /volume1/media
 autolab_photos_port: 8099
 autolab_photos_memory: 768m
 # The repository's copy of the app, as the runner has it checked out.

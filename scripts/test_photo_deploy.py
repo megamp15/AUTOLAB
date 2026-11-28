@@ -62,6 +62,11 @@ class NasCompose(unittest.TestCase):
         self.assertIn('/home/Mahir/media:/media', self.service['volumes'])
         self.assertTrue(any(v.endswith(':/state') for v in self.service['volumes']))
 
+    def test_the_family_folder_is_mounted_inside_the_media_folder_and_must_exist(self):
+        self.assertIn('/volume1/media:/media/_family', self.service['volumes'])
+        tasks = (ANSIBLE / 'roles/nas-photos/tasks/main.yml').read_text()
+        self.assertIn('autolab_photos_family_stat.stat.isdir', tasks)
+
     def test_the_play_stops_without_a_token_before_creating_anything(self):
         tasks = yaml.safe_load((ANSIBLE / 'roles/nas-photos/tasks/main.yml').read_text())
         self.assertIn('autolab_photos_token | length >= 32', json.dumps(tasks[0]))

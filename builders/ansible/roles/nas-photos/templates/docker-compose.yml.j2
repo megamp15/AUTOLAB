@@ -18,6 +18,7 @@ services:
       PORT: "{{ autolab_photos_port }}"
     volumes:
       - {{ autolab_photos_media }}:/media
+      - {{ autolab_photos_family }}:/media/_family
       - {{ autolab_photos_root }}/state:/state
     ports:
       - "{{ autolab_photos_ip }}:{{ autolab_photos_port }}:{{ autolab_photos_port }}"

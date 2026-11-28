@@ -92,6 +92,7 @@
   .path .arrow { opacity:.5; margin:0 6px; }
   .path .to { opacity:.95; }
   .why { color:var(--dim); font-size:11.5px; margin-top:2px; }
+  .also { font-size:12px; color:var(--dim); margin-top:4px; }
   .live { font-family:'IBM Plex Mono',monospace; font-size:10px; letter-spacing:.1em; border:1px solid var(--line); border-radius:3px; padding:0 5px; margin-left:8px; color:var(--dim); }
   .bar { position:sticky; bottom:12px; z-index:3; display:flex; align-items:center; gap:14px; flex-wrap:wrap; border:1px solid var(--fg); border-radius:6px; background:color-mix(in srgb,var(--bg) 92%,transparent); backdrop-filter:blur(8px); padding:12px 16px; }
   input.search { background:transparent; color:inherit; border:1px solid var(--line); border-radius:4px; padding:6px 10px; font:inherit; font-size:12.5px; min-width:220px; }
@@ -921,6 +922,7 @@
     const row = el('div', 'tr pics' + (m.selected ? '' : ' off')), box = el('input', 'tick'); box.type = 'checkbox'; box.checked = m.selected;
     box.setAttribute('aria-label', 'Include this move'); box.onchange = () => toggleKeys([key], box.checked);
     const to = el('span', 'path to', m.dst); if (key.startsWith('pair:')) to.append(el('span', 'live', 'LIVE PHOTO'));
+    if (m.also) to.append(el('div', 'also', '+ copy in ' + m.also));
     const kept = m.kind === 'duplicate' ? m.why.replace(/^copy of /, '') : '';
     const look = kept ? () => openViewer([{ path: m.src, label: 'This copy (to be filed away)' }, { path: kept, label: 'The copy that stays' }], 'Is it the same photo?')
                       : () => openViewer([{ path: m.src, label: '' }], m.src.split('/').pop());
@@ -971,18 +973,20 @@
     let at = [];                                   // where the browser is, as folder names from the media folder down
     const made = new Set();                        // folders added here; they are made on the disk only when the plan is applied
     dlg.replaceChildren(el('h2', null, `Send ${moves} to a folder`));
-    const lead = el('p', 'muted', `The ${moves} shown and ticked go here, not where the sorter chose. Nothing moves until you apply.`); lead.style.margin = '0 0 14px';
+    const lead = el('p', 'muted', `The ${moves} shown and ticked go here, not where the sorter chose. Or keep them where the sorter chose and put a copy here too (the same file twice, stored once). _family is the family's shared folder; Immich does not see it. Nothing moves until you apply.`); lead.style.margin = '0 0 14px';
     const crumbs = el('div', 'crumbs'), list = el('div', 'flist'), err = el('div', 'note'); err.hidden = true; err.style.marginTop = '10px';
     const add = el('div', 'fnew'), name = el('input', 'field'), addBtn = el('button', 'btn small quiet', 'Add folder');
     name.placeholder = 'New folder name'; name.setAttribute('aria-label', 'New folder name'); name.autocomplete = 'off'; name.spellcheck = false; addBtn.type = 'button'; add.append(name, addBtn);
     const row = el('div', 'row'); row.style.justifyContent = 'flex-end'; row.style.marginTop = '18px';
     const cancel = el('button', 'btn quiet', 'Cancel'), back = el('button', 'btn quiet', 'Back to the sorter’s choice'), go = el('button', 'btn primary');
-    back.title = 'Undo an earlier “Send to a folder” for what is shown and ticked'; back.hidden = !(p.stats.kinds || {}).folder;
+    const both = el('button', 'btn quiet'); both.type = 'button'; both.title = 'Keep them where the sorter chose and put a copy in this folder as well';
+    back.title = 'Undo an earlier “Send to a folder” for what is shown and ticked'; back.hidden = !((p.stats.kinds || {}).folder || p.copies);
     const say = t => { err.textContent = t || ''; err.hidden = !t; };
     const show = async () => {
       const here = at.join('/'); say('');
       crumbs.replaceChildren(...['media', ...at].flatMap((part, i) => { const b = el('button', i === at.length ? 'on' : '', part); b.type = 'button'; b.onclick = () => { at = at.slice(0, i); show(); }; return i ? [el('span', 'muted', '/'), b] : [b]; }));
       go.textContent = at.length ? `Send to ${at[at.length - 1]}` : 'Pick a folder'; go.disabled = !at.length;
+      both.textContent = at.length ? `Copy to ${at[at.length - 1]} too` : 'Copy there too'; both.disabled = !at.length;
       let found = []; try { found = made.has(here) ? [] : (await api('/folders?' + qs({ path: here }))).folders; } catch (e) { say(e.message); }
       if (here !== at.join('/')) return;           // moved on while the list was loading
       const mine = [...made].filter(m => m.startsWith(here ? here + '/' : '') && m.split('/').length === at.length + 1).map(m => m.split('/').pop());
@@ -996,13 +1000,13 @@
       if (v.includes('/') || v.includes('\\') || v.startsWith('.')) return say('A folder name cannot contain a slash or start with a dot.');
       at = [...at, v]; made.add(at.join('/')); name.value = ''; show();
     };
-    const save = async folder => {
-      try { await api('/plans/' + p.id, { method: 'PATCH', body: { filter: s.filter, folder } }); dlg.close(); await refreshPlan(s); await reloadRows(); }
+    const save = async (folder, copy = false) => {
+      try { await api('/plans/' + p.id, { method: 'PATCH', body: { filter: s.filter, folder, copy } }); dlg.close(); await refreshPlan(s); await reloadRows(); }
       catch (e) { say(e.message); }
     };
     addBtn.onclick = addFolder; name.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); addFolder(); } };
-    cancel.onclick = () => dlg.close(); back.onclick = () => save(''); go.onclick = () => save(at.join('/'));
-    row.append(cancel, back, go); dlg.append(lead, crumbs, list, add, err, row); dlg.showModal(); show();
+    cancel.onclick = () => dlg.close(); back.onclick = () => save(''); go.onclick = () => save(at.join('/')); both.onclick = () => save(at.join('/'), true);
+    row.append(cancel, back, both, go); dlg.append(lead, crumbs, list, add, err, row); dlg.showModal(); show();
   }
   async function afterTick() {
     const s = state.sort; await refreshPlan(s); const f = s.filter;
