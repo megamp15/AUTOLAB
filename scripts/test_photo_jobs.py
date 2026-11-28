@@ -294,6 +294,20 @@ class FamilyFolder(OwnFolder):
             self.assertIn(f'library/2025/06/{name}', tree)
             self.assertEqual((self.root / f'_family/2025_06_Trip/{name}').read_text(), body)
 
+    def test_a_copy_keeps_its_time_but_takes_the_family_folders_permissions_not_the_originals(self):
+        plan = self.plan()
+        src = self.root / '_inbox/loose/IMG_2.JPG'
+        src.chmod(0o600)
+        os.utime(src, (1_600_000_000, 1_600_000_000))
+        core.send_to_folder(self.cfg, plan, self.keys(plan, types=['jpg']), '_family/Trip', copy=True)
+        self.apply(plan)
+        copy = self.root / '_family/Trip/IMG_2.JPG'
+        self.assertEqual(int(copy.stat().st_mtime), 1_600_000_000)
+        fresh = self.root / '_family/fresh'
+        fresh.write_text('')
+        self.assertEqual(copy.stat().st_mode & 0o777, fresh.stat().st_mode & 0o777)
+        self.assertNotEqual(copy.stat().st_mode & 0o777, 0o600)
+
     def test_undo_removes_the_copy_and_puts_the_original_back(self):
         plan = self.plan()
         before = self.tree()

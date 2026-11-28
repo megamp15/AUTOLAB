@@ -885,18 +885,16 @@ FICLONE = 0x40049409
 
 def _clone_file(src, dst):
     """dst becomes a copy of src, never overwriting: a reflink (shared blocks, no extra space) where
-    the filesystem allows it, else a plain copy. Times, mode and owner come along."""
+    the filesystem allows it, else a plain copy. Only the times come along: the mode and the
+    permissions (ACLs) are the destination folder's, so a copy in the family folder is readable
+    by the family, not private like the original in the personal folder."""
     with open(src, 'rb') as fs, open(dst, 'xb') as fd:
         try:
             fcntl.ioctl(fd.fileno(), FICLONE, fs.fileno())
         except OSError:
             shutil.copyfileobj(fs, fd, 1 << 22)
     st = os.stat(src)
-    shutil.copystat(src, dst)
-    try:
-        os.chown(dst, st.st_uid, st.st_gid)
-    except PermissionError:
-        pass
+    os.utime(dst, ns=(st.st_atime_ns, st.st_mtime_ns))
     if os.path.getsize(dst) != st.st_size:
         os.remove(dst)
         raise OSError(f'the copy of {src} came out a different size')
@@ -909,9 +907,11 @@ def _clone(src, dst):
     for d, ds, fs in os.walk(src):
         out = os.path.join(dst, os.path.relpath(d, src))
         os.makedirs(out, exist_ok=d != src)
-        shutil.copystat(d, out)
         for f in fs:
             _clone_file(os.path.join(d, f), os.path.join(out, f))
+    for d, _, _ in os.walk(src):           # folder times last: filling a folder changes its time
+        st = os.stat(d)
+        os.utime(os.path.join(dst, os.path.relpath(d, src)), ns=(st.st_atime_ns, st.st_mtime_ns))
 
 
 def _same_copy(a, b):
