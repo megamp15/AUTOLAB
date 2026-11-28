@@ -264,7 +264,9 @@ role. Shows get TRaSH's WEB-1080p profile and films HD Bluray + WEB, each with
 "Language: Not Original" (so a Korean drama comes in Korean, never dubbed) and
 the Asian streaming services boost. Anime gets TRaSH's anime profile on both.
 Pick the profile when adding a title: the anime one for anime, the other for
-everything else. The services run writes `secrets.yml` beside the settings
+everything else. Every profile refuses releases whose only subtitles are
+French or German (`VOSTFR`, `SUBFRENCH`, German Subbed): when a Netflix copy
+failed to download, Sonarr once took a French-subtitled one instead. The services run writes `secrets.yml` beside the settings
 from Sonarr's and Radarr's own API keys.
 
 It also sets their naming to TRaSH's Jellyfin presets: a show's folder ends in

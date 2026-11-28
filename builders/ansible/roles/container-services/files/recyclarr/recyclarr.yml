@@ -74,6 +74,17 @@ sonarr:
         score: -10000
         assign_scores_to:
           - name: Regional
+      # Releases whose only subtitles are French or German. When the Netflix
+      # copy of an episode failed, Sonarr took a SUBFRENCH one instead; this
+      # makes it wait for a copy with English subtitles.
+      - trash_ids:
+          - 07a32f77690263bb9fda1842db7e273f  # VOSTFR (and SUBFRENCH)
+          - 21d4ae0976f7a4c251884d26fc46183c  # German Subbed
+        score: -10000
+        assign_scores_to:
+          - trash_id: 72dae194fc92bf828f32cde7744e51a1
+          - trash_id: 20e0fc959f1f1704bed501f23bdae76f
+          - name: Regional
 
 radarr:
   radarr:
@@ -138,4 +149,13 @@ radarr:
           - b8cd450cbfa689c0259a01d9e29ba3d6  # 3D
         score: -10000
         assign_scores_to:
+          - name: Regional
+      # The same refusal of French- or German-only subtitles, for films.
+      - trash_ids:
+          - 9172b2f683f6223e3a1846427b417a3d  # VOSTFR (and SUBFRENCH)
+          - ee425f921dd740621523343bffe82fa3  # German Subbed
+        score: -10000
+        assign_scores_to:
+          - trash_id: d1d67249d3890e49bc12e275d989a7e9
+          - trash_id: 722b624f9af1e492284c4bc842153a38
           - name: Regional
