@@ -61,6 +61,12 @@ sonarr:
           assign_scores_to:
             - trash_id: 72dae194fc92bf828f32cde7744e51a1
             - name: Regional
+        # Netflix, Amazon, Disney+ and the rest. Their copies carry English
+        # subtitles, which a foreign drama needs; a 4K web copy from another
+        # source often has none. WEB-1080p has this group by default.
+        - trash_id: abe720fab2d27682adc2a735136cec02  # [Streaming Services] General
+          assign_scores_to:
+            - name: Regional
     custom_formats:
       # Regional keeps only the hard refusals: low quality, discs, upscales,
       # extras and dubs. x265, 720p and HDTV are fine for it.
@@ -135,6 +141,9 @@ radarr:
         - trash_id: b22449f789b16a4163b59f1b70cbc580  # [Streaming Services] Asian
           assign_scores_to:
             - trash_id: d1d67249d3890e49bc12e275d989a7e9
+            - name: Regional
+        - trash_id: d9cc9a504e5ede6294c8b973aad4f028  # [Streaming Services] General
+          assign_scores_to:
             - name: Regional
     custom_formats:
       # Regional keeps only the hard refusals: low quality, discs, upscales,

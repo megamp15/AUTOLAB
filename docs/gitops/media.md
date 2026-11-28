@@ -266,7 +266,10 @@ the Asian streaming services boost. Anime gets TRaSH's anime profile on both.
 Pick the profile when adding a title: the anime one for anime, the other for
 everything else. Every profile refuses releases whose only subtitles are
 French or German (`VOSTFR`, `SUBFRENCH`, German Subbed): when a Netflix copy
-failed to download, Sonarr once took a French-subtitled one instead. The services run writes `secrets.yml` beside the settings
+failed to download, Sonarr once took a French-subtitled one instead. The
+Regional profile also prefers Netflix, Amazon and the other big services, whose
+copies carry English subtitles. Bazarr fills the rest for foreign titles and
+skips titles whose audio is English. The services run writes `secrets.yml` beside the settings
 from Sonarr's and Radarr's own API keys.
 
 It also sets their naming to TRaSH's Jellyfin presets: a show's folder ends in
