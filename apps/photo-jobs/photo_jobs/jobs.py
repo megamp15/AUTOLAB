@@ -108,6 +108,7 @@ class Jobs:
     def summary(self, plan):
         out = {k: v for k, v in plan.items() if k not in ('moves', 'groups', 'left', 'items')}
         out['moves'] = len(plan['moves']) if plan['kind'] == 'sort' else None
+        out['copies'] = sum(1 for m in plan['moves'] if m.get('also')) if plan['kind'] == 'sort' else None
         out['groups'] = len(plan['groups']) if plan['kind'] == 'duplicates' else None
         out['items'] = len(plan['items']) if plan['kind'] == 'immich' else None
         return out

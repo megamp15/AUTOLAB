@@ -83,6 +83,28 @@ file Immich trashed) just before it is removed; deletions cannot be undone. A Li
 as one. The Immich containers mount the media folder read-only; Photo Jobs is
 the only thing that moves files in it.
 
+**The family folder.** The shared folder `/volume1/media` (the family's photos,
+seen in UGOS Files; no Immich) is mounted into Photo Jobs as `_family` inside
+the media folder. Only the photo-jobs container has that mount, so Immich never
+sees it. *Send to a folder* can move photos there, or *Copy to … too* for
+photos that belong in both: the copy is a btrfs reflink, the same blocks stored
+once, and each side can be deleted without touching the other. A move into
+`_family` crosses a mount, so it is a reflink then a removal, not a rename.
+Duplicate scans and empty-folder clean-up do not look inside it. Files Photo
+Jobs makes there inherit the share's UGOS permissions (checked 2026-11-28: the
+family accounts could read and delete a file made by the container).
+
+**The family folder.** The shared folder `/volume1/media` (the family's photos,
+seen in UGOS Files; no Immich) is mounted into Photo Jobs as `_family` inside
+the media folder. Only the photo-jobs container has that mount, so Immich never
+sees it. *Send to a folder* can move photos there, or *Copy there too* for
+photos that belong in both: the copy is a btrfs reflink, the same blocks stored
+once, and each side can be deleted without touching the other. A move into
+`_family` crosses a mount, so it is a reflink then a removal, not a rename.
+Duplicate scans and empty-folder clean-up do not look inside it. Files Photo
+Jobs makes there inherit the share's UGOS permissions (checked 2026-11-28: the
+family accounts could read and delete a file made by the container).
+
 **Deploying it.** Workflow **12 - NAS**, `action=photos`, `confirm=check` then
 `apply`. It copies `apps/photo-jobs` to `/volume1/docker/photo-jobs`, builds the
 image there, and starts only that project. It requires the `PHOTO_JOBS_TOKEN`

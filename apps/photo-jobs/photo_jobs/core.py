@@ -17,12 +17,21 @@ Where things are put decides what happens to them; names do not matter:
                          at least half as many (the event started there)
   library/YYYY/<folder>  a folder directly in a year folder (not a month) is an event too
 A Live Photo's still and clip (see pairs.py) are dated, named and filed as one.
+
+_family/ is the family's shared folder, mounted inside the media folder (Immich never sees it). It
+is only ever a place files are sent to, by "Send to a folder": duplicate scans and the clean-up of
+empty folders leave it alone. A move into it crosses a mount, so the file is copied (a reflink:
+the same blocks, no extra space) and then removed from where it was. "Copy there too" leaves the
+file where the sorter put it and makes a reflink copy in the folder as well.
 """
 import collections
+import errno
+import fcntl
 import hashlib
 import json
 import os
 import re
+import shutil
 import sqlite3
 import subprocess
 import time
@@ -40,7 +49,7 @@ JUNK = {'.DS_Store', 'Thumbs.db', 'desktop.ini'}
 YEAR = re.compile(r'^\d{4}$')
 MONTH = re.compile(r'^(0[1-9]|1[0-2])$')
 NAMED = re.compile(r'^((?:19|20)\d\d)[_-](0[1-9]|1[0-2])[_-]')
-NODATE, DUPS, TRASH = '_no_date', '_duplicates', '_trash'
+NODATE, DUPS, TRASH, FAMILY = '_no_date', '_duplicates', '_trash', '_family'
 REMOVED = TRASH      # what Immich's trash plan moves aside: the same one folder to look through and empty yourself
 LOOSE, EVENTS = ('_inbox', 'loose'), ('_inbox', 'events')
 
@@ -88,7 +97,7 @@ def recording_months(paths, progress=_noop):
     """{path: 'YYYY-MM'} for the files ExifTool can date."""
     out = {}
     for i in range(0, len(paths), 500):
-        res = subprocess.run(['exiftool', '-json', '-api', 'QuickTimeUTC', '-d', '%Y-%m',
+        res = subprocess.run(['exiftool', '-json', '-api', 'QuickTimeUTC', '-api', 'LargeFileSupport=1', '-d', '%Y-%m',
                               *[f'-{t}' for t in DATE_TAGS], *paths[i:i + 500]],
                              capture_output=True, text=True).stdout
         for r in json.loads(res or '[]'):
@@ -106,9 +115,9 @@ def prune_empty(cfg, remove):
     counts them. Never media itself, the library root or the inbox."""
     keep = {cfg.root, cfg.lib, os.path.join(cfg.root, '_inbox'),
             os.path.join(cfg.root, *LOOSE), os.path.join(cfg.root, *EVENTS)}
-    gone = []
+    gone, family = [], os.path.join(cfg.root, FAMILY)
     for d, _, _ in os.walk(cfg.root, topdown=False):
-        if d in keep or os.path.basename(d) in SKIP:
+        if d in keep or os.path.basename(d) in SKIP or d == family or d.startswith(family + os.sep):
             continue
         names = [n for n in os.listdir(d) if os.path.join(d, n) not in gone]
         if all(n in JUNK or n.startswith('._') for n in names):
@@ -448,7 +457,7 @@ def _plan_duplicates(cfg, progress, checkpoint, cache):
     Sidecars are left out: those of different photos are often identical, each belongs to its own."""
     by_size, n = collections.defaultdict(list), 0
     for d, ds, fs in os.walk(cfg.root):
-        ds[:] = sorted(x for x in ds if x not in SKIP and not (d == cfg.root and x == TRASH))     # what is in _trash is already dealt with
+        ds[:] = sorted(x for x in ds if x not in SKIP and not (d == cfg.root and x in (TRASH, FAMILY)))     # _trash is dealt with; _family is the family's
         for f in fs:
             if f in SKIP or f.startswith('._') or not is_media(f):
                 continue
@@ -793,9 +802,11 @@ def subfolders(cfg, rel=''):
                    and not (base == cfg.root and n == LOOSE[0])), key=str.lower)
 
 
-def send_to_folder(cfg, plan, ids, folder):
+def send_to_folder(cfg, plan, ids, folder, copy=False):
     """Point the moves with these ids at a folder of your own, in place of where the sorter chose,
     or back at the sorter's choice for folder ''. Nothing is moved until the plan is applied.
+    With copy, the move keeps its destination and a copy is also made in the folder (`also`); the
+    family folder's "both". Back to the sorter's choice drops the copy too.
 
     A Live Photo's other half and a file's sidecar come along and are named alike. Nothing else
     does: one photo of an event being merged goes alone. A name already there, or already planned,
@@ -811,13 +822,17 @@ def send_to_folder(cfg, plan, ids, folder):
             of[s + '.xmp'] = of[os.path.splitext(s)[0] + '.xmp'] = s
     chosen = [m for m in moves if m['src'] in srcs or m['src'] in of]
     if not folder:
-        chosen = [m for m in chosen if 'planned' in m]
+        chosen = [m for m in chosen if 'planned' in m or 'also' in m]
         for m in chosen:
-            m.update(m.pop('planned'))
+            m.update(m.pop('planned', {}))
+            m.pop('also', None)
     else:
         folder = own_folder(folder)
         picked = {m['id'] for m in chosen}
-        taken = {m['dst'].lower() for m in moves if m['id'] not in picked}
+        taken = {m['dst'].lower() for m in moves if m['id'] not in picked} | \
+                {m['also'].lower() for m in moves if m.get('also') and m['id'] not in picked}
+        if copy:
+            taken |= {m['dst'].lower() for m in chosen}
         free = lambda rel: rel.lower() not in taken and not os.path.lexists(cfg.abs(rel))
         units = collections.defaultdict(list)   # what must be named alike: a pair, and a file with its sidecar
         for m in chosen:
@@ -839,6 +854,11 @@ def send_to_folder(cfg, plan, ids, folder):
                     break
                 n += 1
             for m in unit:
+                if copy:
+                    m['also'] = names[m['src']]
+                    taken.add(m['also'].lower())
+                    continue
+                m.pop('also', None)
                 m.setdefault('planned', {k: m[k] for k in ('dst', 'why', 'kind')})
                 m.update(dst=names[m['src']], why=f'your folder; the sorter chose {m["planned"]["dst"]}', kind='folder')
                 taken.add(m['dst'].lower())
@@ -860,6 +880,70 @@ def _make_dirs(cfg, folder):
             pass
 
 
+FICLONE = 0x40049409
+
+
+def _clone_file(src, dst):
+    """dst becomes a copy of src, never overwriting: a reflink (shared blocks, no extra space) where
+    the filesystem allows it, else a plain copy. Times, mode and owner come along."""
+    with open(src, 'rb') as fs, open(dst, 'xb') as fd:
+        try:
+            fcntl.ioctl(fd.fileno(), FICLONE, fs.fileno())
+        except OSError:
+            shutil.copyfileobj(fs, fd, 1 << 22)
+    st = os.stat(src)
+    shutil.copystat(src, dst)
+    try:
+        os.chown(dst, st.st_uid, st.st_gid)
+    except PermissionError:
+        pass
+    if os.path.getsize(dst) != st.st_size:
+        os.remove(dst)
+        raise OSError(f'the copy of {src} came out a different size')
+
+
+def _clone(src, dst):
+    """A file, or a folder with everything in it."""
+    if not os.path.isdir(src) or os.path.islink(src):
+        return _clone_file(src, dst)
+    for d, ds, fs in os.walk(src):
+        out = os.path.join(dst, os.path.relpath(d, src))
+        os.makedirs(out, exist_ok=d != src)
+        shutil.copystat(d, out)
+        for f in fs:
+            _clone_file(os.path.join(d, f), os.path.join(out, f))
+
+
+def _same_copy(a, b):
+    """True when b is still a copy of a: same files, same sizes, same bytes."""
+    if os.path.isdir(a) != os.path.isdir(b):
+        return False
+    if not os.path.isdir(a):
+        return os.path.getsize(a) == os.path.getsize(b) and _digest(a) == _digest(b)
+    for d, _, fs in os.walk(a):
+        for f in fs:
+            p = os.path.join(d, f)
+            q = os.path.join(b, os.path.relpath(p, a))
+            if not os.path.isfile(q) or not _same_copy(p, q):
+                return False
+    return sum(len(fs) for _, _, fs in os.walk(a)) == sum(len(fs) for _, _, fs in os.walk(b))
+
+
+def _remove(path):
+    shutil.rmtree(path) if os.path.isdir(path) and not os.path.islink(path) else os.remove(path)
+
+
+def _move(src, dst):
+    """Rename, or across a mount (the family folder) copy then remove the original."""
+    try:
+        os.rename(src, dst)
+    except OSError as e:
+        if e.errno != errno.EXDEV:
+            raise
+        _clone(src, dst)
+        _remove(src)
+
+
 def apply_moves(cfg, moves, progress=_noop, record=None):
     """Make the moves, never overwriting anything. `record` is called with the run so far every
     few moves, so a crash still leaves a record to undo from. Returns the run."""
@@ -878,12 +962,23 @@ def apply_moves(cfg, moves, progress=_noop, record=None):
             entry.update(status='skipped', note='something is already at the destination')
         elif m.get('keep') and (why := _unlike_keeper(cfg, m)):
             entry.update(status='skipped', note=why, keep=m['keep'])
+        elif m.get('also') and os.path.lexists(cfg.abs(m['also'])):
+            entry.update(status='skipped', note='something is already where the copy goes')
         else:
             try:
                 _make_dirs(cfg, os.path.dirname(dst))
-                os.rename(src, dst)
+                _move(src, dst)
             except OSError as e:
                 entry.update(status='error', note=str(e))
+            else:
+                if m.get('also'):
+                    entry['also'] = m['also']
+                    try:
+                        _make_dirs(cfg, os.path.dirname(cfg.abs(m['also'])))
+                        _clone(dst, cfg.abs(m['also']))
+                    except OSError as e:
+                        entry.update(also_error=str(e))
+                        del entry['also']
         run['moves'].append(entry)
         progress(i, total, 'moving')
         if record and i % 200 == 0:
@@ -919,8 +1014,13 @@ def undo_run(cfg, run, progress=_noop):
         elif os.path.lexists(src):
             result['skipped'].append({'path': m['src'], 'note': 'the original place is taken'})
         else:
+            if m.get('also') and os.path.lexists(also := cfg.abs(m['also'])):
+                if _same_copy(dst, also):
+                    _remove(also)
+                else:
+                    result['skipped'].append({'path': m['also'], 'note': 'the copy has changed since; left there'})
             _make_dirs(cfg, os.path.dirname(src))
-            os.rename(dst, src)
+            _move(dst, src)
             result['restored'] += 1
         progress(i, len(done), 'putting back')
     prune_empty(cfg, True)

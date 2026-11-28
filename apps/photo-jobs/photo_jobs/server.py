@@ -265,7 +265,7 @@ class App:
                         return 400, {'error': 'only Inbox moves can be sent to a folder'}
                     ticked = {x['id'] for x in core.selected_moves(plan, cfg)}
                     shown = matching(plan, cfg, f.get('kind', ''), bool(f.get('pair')), f.get('q', ''), None, bool(f.get('video')), f.get('types') or ())
-                    changed = core.send_to_folder(cfg, plan, [x['id'] for x in shown if x['id'] in ticked], body['folder'])
+                    changed = core.send_to_folder(cfg, plan, [x['id'] for x in shown if x['id'] in ticked], body['folder'], bool(body.get('copy')))
                     j.save_plan(plan)
                     return 200, {'ok': True, 'changed': changed}
                 keys = ([f'immich:{i["id"]}' for i in matching_items(plan, f.get('status', ''), bool(f.get('live')), f.get('q', ''))]

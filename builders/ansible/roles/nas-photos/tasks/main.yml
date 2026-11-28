@@ -17,6 +17,18 @@
     that: autolab_photos_media_stat.stat.isdir | default(false)
     fail_msg: "{{ autolab_photos_media }} does not exist on the NAS; refusing to create an empty library."
 
+- name: Require the family folder
+  ansible.builtin.stat:
+    path: "{{ autolab_photos_family }}"
+  register: autolab_photos_family_stat
+
+- name: Stop if the family folder is missing
+  ansible.builtin.assert:
+    that: autolab_photos_family_stat.stat.isdir | default(false)
+    fail_msg: >-
+      {{ autolab_photos_family }} does not exist on the NAS; Docker would make an
+      empty folder there and Send to a folder would fill it instead of the share.
+
 - name: Record the Immich containers
   ansible.builtin.command:
     cmd: "docker inspect --format '{{ '{{.Id}} {{.State.StartedAt}}' }}' {{ autolab_photos_protected | join(' ') }}"
