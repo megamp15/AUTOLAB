@@ -86,22 +86,14 @@ the only thing that moves files in it.
 **The family folder.** The shared folder `/volume1/media` (the family's photos,
 seen in UGOS Files; no Immich) is mounted into Photo Jobs as `_family` inside
 the media folder. Only the photo-jobs container has that mount, so Immich never
-sees it. *Send to a folder* can move photos there, or *Copy to … too* for
-photos that belong in both: the copy is a btrfs reflink, the same blocks stored
-once, and each side can be deleted without touching the other. A move into
-`_family` crosses a mount, so it is a reflink then a removal, not a rename.
-Duplicate scans and empty-folder clean-up do not look inside it. Files Photo
-Jobs makes there inherit the share's UGOS permissions (checked 2026-11-28: the
-family accounts could read and delete a file made by the container).
-
-**The family folder.** The shared folder `/volume1/media` (the family's photos,
-seen in UGOS Files; no Immich) is mounted into Photo Jobs as `_family` inside
-the media folder. Only the photo-jobs container has that mount, so Immich never
 sees it. *Send to a folder* can move photos there, or *Copy there too* for
 photos that belong in both: the copy is a btrfs reflink, the same blocks stored
 once, and each side can be deleted without touching the other. A move into
 `_family` crosses a mount, so it is a reflink then a removal, not a rename.
-Duplicate scans and empty-folder clean-up do not look inside it. Files Photo
+Empty-folder clean-up leaves it alone. The duplicate scan looks inside it but
+never across: one copy in the library and one in `_family` is a photo kept in
+both on purpose, shown only as a count. Extra copies inside `_family` are filed
+under `_family/_duplicates/`, so they stay in the share. Files Photo
 Jobs makes there inherit the share's UGOS permissions (checked 2026-11-28: the
 family accounts could read and delete a file made by the container).
 

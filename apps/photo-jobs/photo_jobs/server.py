@@ -55,23 +55,26 @@ def matching(plan, cfg, kind='', pair=False, text='', dup=None, video=False, typ
 def matching_groups(plan, text='', scope='', cfg=None):
     """The duplicate groups with a file whose path contains the text (all of them for no text), and,
     for a scope, only those whose copies are where it says: 'library' (at least one copy in the
-    library), 'outside' (none in it) or 'multi' (more than one in it)."""
+    library), 'outside' (none in it, and not the family's), 'multi' (more than one in it) or
+    'family' (in the family folder)."""
     text, lib = text.lower(), (cfg.library if cfg else 'library') + '/'
     def where(g):
-        n = sum(1 for f in g['files'] if f.startswith(lib))
-        return {'library': n >= 1, 'outside': n == 0, 'multi': n >= 2}.get(scope, True)
+        return _scopes(g, lib)[scope] if scope else True
     return [g for g in plan['groups'] if where(g) and (not text or any(text in f.lower() for f in g['files']))]
 
 
 def scope_counts(plan, cfg):
     """How many groups each scope holds, for the filter chips."""
-    c = {'all': len(plan['groups']), 'library': 0, 'outside': 0, 'multi': 0}
+    c = {'all': len(plan['groups']), 'library': 0, 'outside': 0, 'multi': 0, 'family': 0}
     for g in plan['groups']:
-        n = sum(1 for f in g['files'] if core.in_library(cfg, f))
-        c['library'] += n >= 1
-        c['outside'] += n == 0
-        c['multi'] += n >= 2
+        for k, v in _scopes(g, cfg.library + '/').items():
+            c[k] += v
     return c
+
+
+def _scopes(g, lib):
+    n, family = sum(1 for f in g['files'] if f.startswith(lib)), bool(core.side(g['files'][0]))   # a group is one side only
+    return {'library': n >= 1, 'outside': n == 0 and not family, 'multi': n >= 2, 'family': family}
 
 
 def item_on(plan, item, off=None):
