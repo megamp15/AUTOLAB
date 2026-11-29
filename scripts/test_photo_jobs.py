@@ -338,13 +338,77 @@ class FamilyFolder(OwnFolder):
         core.send_to_folder(self.cfg, plan, self.keys(plan, types=['jpg']), '_family/Trip', copy=True)
         self.assertEqual([m['also'] for m in plan['moves'] if m.get('also')], ['_family/Trip/IMG_2_1.JPG'])
 
-    def test_duplicate_scans_and_empty_folder_clean_up_leave_the_family_folder_alone(self):
+    def test_a_photo_in_both_folders_is_on_purpose_not_a_duplicate(self):
         self.put('library/2025/06/IMG_7.JPG', 'same bytes', '2025-06')
         self.put('_family/Trip/IMG_7.JPG', 'same bytes')
         (self.root / '_family/Empty on purpose').mkdir()
-        self.assertEqual(core.plan_duplicates(self.cfg)['groups'], [])
+        plan = core.plan_duplicates(self.cfg)
+        self.assertEqual((plan['groups'], plan['stats']['both']), ([], 1))
         self.sort()
         self.assertTrue((self.root / '_family/Empty on purpose').is_dir())
+
+    def test_extra_family_copies_are_filed_in_the_family_folder_and_undone(self):
+        self.put('_family/2024_04_Pakistan/IMG_1.JPG', 'same')
+        self.put('_family/2024_05_Party/IMG_1 (1).JPG', 'same')
+        before = self.tree()
+        plan = core.plan_duplicates(self.cfg)
+        plan.update(excluded=[], excluded_kinds=[])
+        self.assertEqual(plan['groups'][0]['keep'], '_family/2024_04_Pakistan/IMG_1.JPG')   # the clean name
+        moves = core.selected_moves(plan, self.cfg)
+        self.assertEqual([m['dst'] for m in moves], ['_family/_duplicates/2024_04_Pakistan/IMG_1 (1).JPG'])
+        run = self.apply_dupes(moves)
+        self.assertIn('_family/_duplicates/2024_04_Pakistan/IMG_1 (1).JPG', self.tree())
+        core.undo_run(self.cfg, run)
+        self.assertEqual(self.tree(), before)
+
+    def test_trashing_a_family_copy_crosses_the_mount_and_is_undone(self):
+        self.put('_family/Trip/IMG_4.JPG', 'same')
+        self.put('_family/Trip/IMG_4_1.JPG', 'same')
+        before = self.tree()
+        plan = core.plan_duplicates(self.cfg)
+        plan.update(excluded=[], excluded_kinds=[], mode='trash')
+        run = self.apply_dupes(core.selected_moves(plan, self.cfg))
+        self.assertIn('_trash/_family/Trip/IMG_4_1.JPG', self.tree())
+        core.undo_run(self.cfg, run)
+        self.assertEqual(self.tree(), before)
+
+    def test_a_group_never_mixes_the_two_sides(self):
+        self.put('library/2025/06/IMG_2.JPG', 'same', '2025-06')
+        self.put('_inbox/loose/IMG_2.JPG', 'same')
+        self.put('_family/Trip/IMG_2.JPG', 'same')
+        self.put('_family/Trip/again/IMG_2.JPG', 'same')
+        plan = core.plan_duplicates(self.cfg)
+        plan.update(excluded=[], excluded_kinds=[])
+        self.assertEqual(sorted(g['files'] for g in plan['groups']),
+                         [['_family/Trip/IMG_2.JPG', '_family/Trip/again/IMG_2.JPG'],
+                          ['library/2025/06/IMG_2.JPG', '_inbox/loose/IMG_2.JPG']])
+        self.assertEqual(plan['stats']['both'], 1)
+        self.apply_dupes(core.selected_moves(plan, self.cfg))
+        self.assertEqual(sorted(t for t in self.tree() if 'IMG_2' in t),
+                         ['_duplicates/2025/06/IMG_2.JPG', '_family/Trip/IMG_2.JPG',
+                          '_family/_duplicates/Trip/IMG_2.JPG', 'library/2025/06/IMG_2.JPG'])
+
+    def test_a_copy_already_in_the_family_duplicates_is_not_the_one_kept(self):
+        self.put('_family/_duplicates/Trip/IMG_3.JPG', 'same')
+        self.put('_family/Trip/IMG_3.JPG', 'same')
+        plan = core.plan_duplicates(self.cfg)
+        plan.update(excluded=[], excluded_kinds=[])
+        self.assertEqual(plan['groups'][0]['keep'], '_family/Trip/IMG_3.JPG')
+        self.assertEqual(core.selected_moves(plan, self.cfg), [])   # already filed beside it
+
+    def test_family_groups_have_their_own_filter(self):
+        self.put('_family/A/x.jpg', 'f')
+        self.put('_family/B/x.jpg', 'f')
+        self.put('old/y.jpg', 'o')
+        self.put('backup/y.jpg', 'o')
+        plan = core.plan_duplicates(self.cfg)
+        self.assertEqual(server.scope_counts(plan, self.cfg), {'all': 2, 'library': 0, 'outside': 1, 'multi': 0, 'family': 1})
+        self.assertEqual([g['files'][0] for g in server.matching_groups(plan, '', 'family', self.cfg)], ['_family/A/x.jpg'])
+
+    def apply_dupes(self, moves):
+        run = core.apply_moves(self.cfg, moves)
+        self.assertEqual([m['status'] for m in run['moves']].count('error'), 0)
+        return run
 
 
 class Unchanged(Library):
@@ -1815,7 +1879,7 @@ class LibraryFirst(Library):
         self.assertEqual(ids('outside'), {self.group('old_upload/x.jpg')['files'][0]})
         self.assertEqual(len(ids('multi')), 1)
         counts = server.scope_counts(self.plan, self.cfg)
-        self.assertEqual(counts, {'all': 4, 'library': 3, 'outside': 1, 'multi': 1})
+        self.assertEqual(counts, {'all': 4, 'library': 3, 'outside': 1, 'multi': 1, 'family': 0})
 
     def test_the_routes_filter_count_and_bulk_edit_by_scope(self):
         got = self.app.route('GET', '/api/plans/p1/groups', {'scope': ['outside']}, {})[1]

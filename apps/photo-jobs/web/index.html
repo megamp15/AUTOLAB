@@ -660,7 +660,7 @@
     return page.moves;
   }
   async function loadDupes(id, resumed) {
-    const d = state.dupes; d.plan = await api('/plans/' + id); d.done = null; d.q = resumed ? savedUI.dupesQ || '' : ''; d.scope = resumed && ['library', 'outside', 'multi'].includes(savedUI.dupesScope) ? savedUI.dupesScope : '';
+    const d = state.dupes; d.plan = await api('/plans/' + id); d.done = null; d.q = resumed ? savedUI.dupesQ || '' : ''; d.scope = resumed && ['library', 'outside', 'multi', 'family'].includes(savedUI.dupesScope) ? savedUI.dupesScope : '';
     await fetchGroups(false);
   }
   async function fetchGroups(append) {
@@ -1066,16 +1066,19 @@
   }
   function paintDupes() {
     const p = state.dupes.plan, u = dupeUI, del = ['trash', 'delete'].includes(p.mode);
-    u.stats.replaceChildren(...[[p.stats.groups, 'groups'], [p.stats.extra, 'extra copies'], [fmtGiB(p.stats.extra_bytes), 'they use'], [p.preview.moves, del ? 'to move to _trash' : 'to file']].map(([v, k]) => {
+    u.stats.replaceChildren(...[[p.stats.groups, 'groups'], [p.stats.extra, 'extra copies'], [fmtGiB(p.stats.extra_bytes), 'they use'], [p.preview.moves, del ? 'to move to _trash' : 'to file'],
+      ...(p.stats.both ? [[p.stats.both, 'in both folders on purpose, not listed']] : [])].map(([v, k]) => {
       const s = el('div', 'stat'); s.append(el('b', null, typeof v === 'number' ? v.toLocaleString() : v), el('small', null, k)); return s; }));
     const d = state.dupes, sc = p.scopes || {};
     const reshow = async v => { d.scope = v; await fetchGroups(false); u.list.replaceChildren(); d.groups.forEach(addGroup); u.list.scrollTop = 0; paintDupes(); };
     u.chips.replaceChildren(...[['', 'All', sc.all, 'Every group of identical files'],
       ['library', 'A copy is in the library', sc.library, 'At least one copy is in the library; by default that copy is the one kept'],
       ['outside', 'None in the library', sc.outside, 'Copies that are only in other folders of the media folder (old uploads, backups, the inbox)'],
-      ['multi', 'Several in the library', sc.multi, 'More than one copy inside the library: look at these before choosing']]
+      ['multi', 'Several in the library', sc.multi, 'More than one copy inside the library: look at these before choosing'],
+      ['family', 'Family folder', sc.family, 'Copies inside the family folder; the extras are filed in its own _duplicates']]
       .map(([v, label, n, hint]) => chip(label, n || 0, d.scope === v, () => reshow(v), hint)));
-    u.scopeNote.textContent = d.scope === 'outside' ? 'None of these copies is in the library. Pick the one to keep; the others are filed under _duplicates. The keeper stays where it is until you sort it into the library.'
+    u.scopeNote.textContent = d.scope === 'family' ? 'Copies inside the family folder only. A photo with one copy in your folder and one in the family folder is kept in both on purpose and is not listed. Family extras are filed under _family/_duplicates, so they stay in the family share.'
+      : d.scope === 'outside' ? 'None of these copies is in the library. Pick the one to keep; the others are filed under _duplicates. The keeper stays where it is until you sort it into the library.'
       : d.scope === 'multi' ? 'More than one copy of each of these is inside the library, so “keep the library copy” cannot decide. Compare them side by side before you choose.' : '';
     u.scopeNote.hidden = !u.scopeNote.textContent;
     u.headBox.checked = d.total > 0 && d.shown === d.total; u.headBox.indeterminate = d.shown > 0 && d.shown < d.total;

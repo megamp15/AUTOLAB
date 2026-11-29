@@ -18,9 +18,11 @@ Where things are put decides what happens to them; names do not matter:
   library/YYYY/<folder>  a folder directly in a year folder (not a month) is an event too
 A Live Photo's still and clip (see pairs.py) are dated, named and filed as one.
 
-_family/ is the family's shared folder, mounted inside the media folder (Immich never sees it). It
-is only ever a place files are sent to, by "Send to a folder": duplicate scans and the clean-up of
-empty folders leave it alone. A move into it crosses a mount, so the file is copied (a reflink:
+_family/ is the family's shared folder, mounted inside the media folder (Immich never sees it). Files
+get there by "Send to a folder", and the clean-up of empty folders leaves it alone. The duplicate
+scan looks at both sides but never across them: one copy in your folder and one in the family's is
+a photo kept in both on purpose, and only extra copies on the same side are duplicates. A family
+duplicate is filed under _family/_duplicates/, so it stays in the family's share. A move into it crosses a mount, so the file is copied (a reflink:
 the same blocks, no extra space) and then removed from where it was. "Copy there too" leaves the
 file where the sorter put it and makes a reflink copy in the folder as well.
 """
@@ -367,6 +369,8 @@ def _rank(cfg, rel):
     """Lower is a better copy to keep. A copy in the library always beats one outside it, whatever
     the folders are called; after that, where it sits in the library and how its name looks decide."""
     parts = _in_library(cfg, rel).split('/')
+    if parts[0] == FAMILY:              # ranked against the other family copies only, by the same rules
+        parts = parts[1:]
     top = parts[0]
     if YEAR.match(top) and len(parts) >= 4 and MONTH.match(parts[1]):
         place = 0                       # inside an event folder in a month
@@ -386,6 +390,11 @@ def _rank(cfg, rel):
     # a clash suffix is _1, _2 added after a name that already ends in a number (IMG_8005_1)
     suffixed = bool(re.search(r'\d_\d{1,2}\.[^.]+$', name)) or bool(re.search(r' copy|\(\d+\)', name, re.I))
     return (not in_library(cfg, rel), place, id_name, suffixed, len(rel), rel)
+
+
+def side(rel):
+    """Whose a file is: FAMILY for the family's shared folder, '' for the owner's own."""
+    return FAMILY if rel.split('/', 1)[0] == FAMILY else ''
 
 
 def _digest(path, limit=None):
@@ -454,10 +463,11 @@ def plan_duplicates(cfg, progress=_noop, checkpoint=None, full=False):
 
 def _plan_duplicates(cfg, progress, checkpoint, cache):
     """Groups of byte-identical photos and videos across the whole media folder, best copy first.
-    Sidecars are left out: those of different photos are often identical, each belongs to its own."""
-    by_size, n = collections.defaultdict(list), 0
+    Sidecars are left out: those of different photos are often identical, each belongs to its own.
+    The family folder is compared too, but a group never mixes the two sides (see side())."""
+    by_size, n, both = collections.defaultdict(list), 0, set()
     for d, ds, fs in os.walk(cfg.root):
-        ds[:] = sorted(x for x in ds if x not in SKIP and not (d == cfg.root and x in (TRASH, FAMILY)))     # _trash is dealt with; _family is the family's
+        ds[:] = sorted(x for x in ds if x not in SKIP and not (d == cfg.root and x == TRASH))     # _trash is dealt with
         for f in fs:
             if f in SKIP or f.startswith('._') or not is_media(f):
                 continue
@@ -482,18 +492,24 @@ def _plan_duplicates(cfg, progress, checkpoint, cache):
             full = collections.defaultdict(list)
             for p in same_head:
                 full[cache.digest(p)].append(p)
-            found += [(h, g) for h, g in full.items() if len(g) > 1]
+            for h, g in full.items():
+                sides = collections.defaultdict(list)
+                for p in g:
+                    sides[side(cfg.rel(p))].append(p)
+                if len(sides) > 1:
+                    both.add(h)
+                found += [(h, ps) for ps in sides.values() if len(ps) > 1]
         done += len(ps)
         progress(done, total, f'comparing files · {len(found)} groups of copies found so far')
         # Every few seconds, hand over what has been found: a group is complete the moment it is
         # found (all files of its size were compared), so it can be looked at before the scan ends.
         if checkpoint and found and time.time() - last > 5:
-            checkpoint(_duplicate_plan(cfg, found, n))
+            checkpoint(_duplicate_plan(cfg, found, n, len(both)))
             last = time.time()
-    return _duplicate_plan(cfg, found, n)
+    return _duplicate_plan(cfg, found, n, len(both))
 
 
-def _duplicate_plan(cfg, found, scanned):
+def _duplicate_plan(cfg, found, scanned, both=0):
     groups, extra, extra_bytes = [], 0, 0
     for i, (h, g) in enumerate(sorted(found, key=lambda x: -os.path.getsize(x[1][0])), 1):
         rels = sorted((cfg.rel(p) for p in g), key=lambda r: _rank(cfg, r))
@@ -502,7 +518,8 @@ def _duplicate_plan(cfg, found, scanned):
         extra += len(rels) - 1
         extra_bytes += size * (len(rels) - 1)
     return {'kind': 'duplicates', 'mode': 'file', 'groups': groups, 'moves': [], 'notes': [],
-            'stats': {'scanned': scanned, 'groups': len(groups), 'extra': extra, 'extra_bytes': extra_bytes}}
+            'stats': {'scanned': scanned, 'groups': len(groups), 'extra': extra, 'extra_bytes': extra_bytes,
+                      'both': both}}
 
 
 def handled_by(run):
@@ -597,7 +614,9 @@ def duplicate_moves(cfg, plan, mate=None):
         if keep not in g['files'] or not os.path.exists(cfg.abs(keep)):
             protected.append({'path': keep, 'why': 'the copy to keep is missing; group left alone'})
             continue
-        kept_dir = os.path.dirname(_in_library(cfg, keep))
+        kept_dir, base = os.path.dirname(_in_library(cfg, keep)), cfg.root
+        if side(keep):   # a family copy is filed in the family's own _duplicates
+            base, kept_dir = os.path.join(cfg.root, FAMILY), kept_dir.partition('/')[2]
         if kept_dir.split('/')[0] == DUPS:
             kept_dir = kept_dir.split('/', 1)[1] if '/' in kept_dir else ''
         for rel in g['files']:
@@ -612,7 +631,7 @@ def duplicate_moves(cfg, plan, mate=None):
                 moves.append({'id': len(moves), 'src': rel, 'dst': dst, 'kind': 'trash',
                               'why': f'identical to {keep}', 'group': g['id'], 'keep': keep})
                 continue
-            target = os.path.join(cfg.root, DUPS, kept_dir)
+            target = os.path.join(base, DUPS, kept_dir)
             if os.path.dirname(cfg.abs(rel)) == target.rstrip('/'):
                 continue   # already filed beside its kept copy
             dst = os.path.join(target, os.path.basename(rel))
