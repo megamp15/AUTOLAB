@@ -2124,6 +2124,91 @@ class RescanAfterChanges(Library):
         self.assertIs(self.app.route('GET', '/api/status', {}, {})[1]['immich'], True)
 
 
+class Moments(Library):
+    """Loose photos grouped by when they were taken, so a whole outing is decided at once."""
+
+    def setUp(self):
+        super().setUp()
+        self.app = server.App(self.cfg)
+        self.put('_inbox/GoPro/GX01.MP4', 'ride', '2025:06:14 10:02:00')          # a camera folder copied in as it is
+        self.put('_inbox/loose/IMG_1.HEIC', 'still', '2025:06:14 13:30:00')
+        self.put('_inbox/loose/IMG_1.MOV', 'clip', '2025:06:14 13:30:00')
+        self.put('_inbox/loose/IMG_1.HEIC.xmp', 'meta')
+        self.put('_inbox/loose/IMG_2.JPG', 'dinner', '2025:06:14 17:00:00')      # 3.5 hours later: the same day out
+        self.put('_inbox/loose/IMG_3.JPG', 'next day', '2025:06:15 09:00:00')    # after a night: a new moment
+        self.put('_inbox/loose/IMG_4.JPG', 'no date')
+        self.put('_inbox/events/Party/a.jpg', 'party', '2025-07')
+        self.sync_dates()
+        self.plan = core.plan_sort(self.cfg)
+        self.plan.update(id='p1', excluded=[], excluded_kinds=[], applied=None)
+        self.app.jobs.save_plan(self.plan)
+
+    def call(self, method, path, body=None, query=None):
+        return self.app.route(method, path, query or {}, body or {})[1]
+
+    def cards(self):
+        return self.call('GET', '/api/plans/p1/moments')['moments']
+
+    def test_a_folder_sitting_directly_in_the_inbox_is_sorted_like_loose_photos(self):
+        move = next(m for m in self.plan['moves'] if m['src'] == '_inbox/GoPro/GX01.MP4')
+        self.assertEqual(move['dst'], 'library/2025/06/GX01.MP4')
+        self.assertEqual(next(m for m in self.plan['moves'] if m['src'].startswith('_inbox/events'))['kind'], 'event')   # events still move whole
+        self.assertEqual(server.inbox_counts(self.cfg)['loose'], 6)
+
+    def test_a_photos_library_package_in_the_inbox_is_left_alone_and_named(self):
+        self.put('_inbox/MAC/Photos Library.photoslibrary/resources/derivatives/thumb.jpg', 'thumb', '2025-06')
+        self.sync_dates()
+        plan = core.plan_sort(self.cfg)
+        self.assertFalse(any('photoslibrary' in m['src'] for m in plan['moves']))
+        self.assertTrue(any('_inbox/MAC/Photos Library.photoslibrary' in n for n in plan['notes']))
+
+    def test_photos_without_a_long_gap_are_one_moment_and_a_night_starts_the_next(self):
+        cards = self.cards()
+        self.assertEqual([(c['start'], c['end'], c['photos']) for c in cards],
+                         [('2025-06-14 10:02:00', '2025-06-14 17:00:00', 3),        # the Live Photo counts once
+                          ('2025-06-15 09:00:00', '2025-06-15 09:00:00', 1)])
+        self.assertEqual(cards[0]['from'], ['loose', 'GoPro'])
+        self.assertEqual(cards[0]['to'], [['library/2025/06', 3]])
+        self.assertEqual(cards[0]['event_in'], 'library/2025/06')
+        self.assertEqual(self.plan['stats']['moments'], 2)
+        by_src = {m['src']: m.get('moment') for m in self.plan['moves']}
+        self.assertEqual(by_src['_inbox/loose/IMG_1.HEIC.xmp'], by_src['_inbox/loose/IMG_1.HEIC'])   # the sidecar goes with its photo
+        self.assertIsNone(by_src['_inbox/loose/IMG_4.JPG'])            # no date, no moment: it goes to _no_date
+        self.assertIsNone(by_src['_inbox/events/Party'])
+
+    def test_a_moment_is_sent_to_an_event_and_copied_to_the_family_folder_in_two_clicks(self):
+        k = self.cards()[0]['id']
+        f = {'moment': k}
+        self.call('PATCH', '/api/plans/p1', {'filter': f, 'folder': 'library/2025/06/Japan Trip'})
+        self.call('PATCH', '/api/plans/p1', {'filter': f, 'folder': '_family/2025_06_Japan', 'copy': True})
+        card = self.call('GET', '/api/plans/p1/moments', query={'id': [k]})['moments']
+        self.assertEqual(len(card), 1)
+        self.assertEqual((card[0]['to'], card[0]['also'], card[0]['custom']),
+                         ([['library/2025/06/Japan Trip', 3]], [['_family/2025_06_Japan', 3]], True))
+        plan = self.app.jobs.plan('p1')
+        self.assertEqual(next(m for m in plan['moves'] if m['src'] == '_inbox/loose/IMG_3.JPG')['dst'], 'library/2025/06/IMG_3.JPG')   # the next day is untouched
+        self.assertEqual(next(m for m in plan['moves'] if m['src'] == '_inbox/loose/IMG_1.HEIC.xmp')['dst'], 'library/2025/06/Japan Trip/IMG_1.HEIC.xmp')
+        run = core.apply_moves(self.cfg, core.selected_moves(plan, self.cfg))
+        self.assertEqual([m['status'] for m in run['moves']].count('error'), 0)
+        self.assertIn('library/2025/06/Japan Trip/GX01.MP4', self.tree())
+        self.assertIn('_family/2025_06_Japan/IMG_1.MOV', self.tree())
+        self.call('PATCH', '/api/plans/p1', {'filter': f, 'folder': ''})       # back to the sorter's choice, on a fresh plan the same way
+        self.assertFalse(self.call('GET', '/api/plans/p1/moments', query={'id': [k]})['moments'][0]['custom'])
+
+    def test_a_moment_is_ticked_and_listed_as_a_whole(self):
+        k = self.cards()[0]['id']
+        self.call('PATCH', '/api/plans/p1', {'filter': {'moment': k}, 'selected': False})
+        self.assertEqual([c['selected'] for c in self.cards()], [0, 1])
+        rows = self.call('GET', '/api/plans/p1/moves', query={'moment': [k]})
+        self.assertEqual((rows['total'], rows['selected']), (5, 0))     # 3 photos, a clip and a sidecar
+
+    def test_an_old_plan_without_times_has_no_moments(self):
+        for m in self.plan['moves']:
+            m.pop('moment', None)
+        self.app.jobs.save_plan(self.plan)
+        self.assertEqual(self.cards(), [])
+
+
 class Pairs(unittest.TestCase):
     def test_pairing_is_by_folder_and_name(self):
         self.assertEqual(pairs.pairs(['/a/IMG_1.HEIC', '/a/IMG_1.MOV', '/b/IMG_1.MOV', '/a/IMG_2.MOV']),

@@ -76,6 +76,12 @@ if not dates_file.exists():
         month = '2025-07' if i < 4 else '2025-08'
         put(f'_inbox/loose/{stem}.HEIC', blob(stem), month)
         put(f'_inbox/loose/{stem}.MOV', blob(stem + 'v', 6000), month if i % 3 else '2025-09')
+    # a phone folder copied into the inbox as it is, with real times: a two-day trip and an evening (Moments)
+    for day, hours in (('2025:08:14', (9, 10, 12, 15, 18)), ('2025:08:15', (8, 11, 13)), ('2025:08:20', (20,))):
+        for h in hours:
+            for k in range(3):
+                name = f'PXL_{day.replace(":", "")}_{h:02d}{k}'
+                put(f'_inbox/Pixel/{name}.jpg', blob(name), f'{day} {h:02d}:{10 * k:02d}:00')
     put('_inbox/loose/IMG_2044.HEIC', (media / 'library/2025/06/IMG_2044.HEIC').read_bytes(), '2025-06')   # already have it
     put('_inbox/loose/scan_0001.jpg', blob('scan1'))
     put('_inbox/loose/scan_0002.jpg', blob('scan2'))
