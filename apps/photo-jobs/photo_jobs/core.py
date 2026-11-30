@@ -20,6 +20,11 @@ Where things are put decides what happens to them; names do not matter:
   library/YYYY/<folder>  a folder directly in a year folder (not a month) is an event too
 A Live Photo's still and clip (see pairs.py) are dated, named and filed as one.
 
+A loose photo with no date inside it is dated, in this order, by the Google Takeout .json beside
+it (photoTakenTime) or by a date in its own name (IMG_20190603_123456, Screenshot 2022-11-03 at
+9.41.02). Applying writes that date into the file, so Immich shows it too. A Takeout .json moves
+with its photo, like an .xmp.
+
 Loose photos are also grouped into moments for the review: runs of photos with no gap longer
 than MOMENT_GAP between them, roughly one outing or one day of a trip. A moment is only a way to
 decide for many photos at once ("these are the Japan Trip"); it changes nothing on the disk.
@@ -125,6 +130,70 @@ def recording_months(paths, progress=_noop):
 
 
 PACKAGES = ('.photoslibrary', '.aplibrary', '.migratedphotolibrary')   # an app's library: its thumbnails are not photos to file
+
+
+TAKEOUT_JSON = re.compile(r'^(.+?)(?:\.supplemental-metadata)?(\(\d+\))?\.json$')
+EDITED = re.compile(r'-(edited|bearbeitet|modifié|editado|modificato)$', re.I)
+
+
+def takeout_sidecars(files):
+    """{photo: its Google Takeout .json} for the files given. Takeout names the .json after the
+    photo: IMG_1.HEIC.supplemental-metadata.json (older exports: IMG_1.HEIC.json), a second
+    IMG_1(1).HEIC gets IMG_1.HEIC.supplemental-metadata(1).json, and IMG_1-edited.HEIC has none of
+    its own (it shares the original's). A name too long for Takeout is cut short in the .json."""
+    jsons = collections.defaultdict(dict)            # folder -> {(photo name it describes, '(n)'): json}
+    for f in files:
+        if f.lower().endswith('.json'):
+            m = TAKEOUT_JSON.match(os.path.basename(f))
+            if m:
+                jsons[os.path.dirname(f)][(m.group(1), m.group(2) or '')] = f
+    out = {}
+    for f in files:
+        here = jsons.get(os.path.dirname(f))
+        if not here or not is_media(f):
+            continue
+        name = os.path.basename(f)
+        stem, ext = os.path.splitext(name)
+        dup = re.search(r'\(\d+\)$', stem)
+        n = dup.group(0) if dup else ''
+        base = (stem[:-len(n)] if n else stem)
+        for want in (base + ext, EDITED.sub('', base) + ext):
+            hit = here.get((want, n))
+            if not hit:                              # cut short: the one .json whose name the photo's name starts with
+                cut = [j for (k, kn), j in here.items() if kn == n and len(k) >= 30 and want.startswith(k)]
+                hit = cut[0] if len(cut) == 1 else None
+            if hit:
+                out[f] = hit
+                break
+    return out
+
+
+def takeout_time(path):
+    """When the photo was taken, as 'YYYY-MM-DD HH:MM:SS' in this machine's time zone, from a
+    Takeout .json; '' when it does not say."""
+    try:
+        with open(path, encoding='utf-8') as f:
+            ts = int(json.load(f).get('photoTakenTime', {}).get('timestamp', 0))
+    except (OSError, ValueError, TypeError, AttributeError):
+        return ''
+    if ts <= 0:
+        return ''
+    t = time.localtime(ts)
+    return time.strftime('%Y-%m-%d %H:%M:%S', t) if 1970 < t.tm_year <= time.localtime().tm_year + 1 else ''
+
+
+def name_time(path):
+    """A date (and time, if there is one) in the file's own name, as 'YYYY-MM-DD HH:MM:SS'; noon
+    when the name has no time. '' when the name has no plausible date."""
+    from . import nodate                             # nodate imports this module
+    name = os.path.basename(path)
+    day = nodate.hint(name)
+    if not day:
+        return ''
+    try:
+        return nodate.stamp(day, nodate.hint_time(name) or '12:00').replace(':', '-', 2)
+    except ValueError:
+        return ''
 
 
 def loose_files(cfg, skipped=None):
@@ -243,7 +312,16 @@ class SortPlanner:
     def sort_loose(self, files):
         media = [p for p in files if is_media(p)]
         side = {p for p in files if p.lower().endswith('.xmp')}
+        takeout = takeout_sidecars(files)
+        used = set(takeout.values())
         times = recording_times(media, self.progress)
+        guessed = {}                                    # photo -> where its date came from, when not from inside it
+        for p in media:
+            if p not in times:
+                for source, t in (('Google Takeout .json', takeout_time(takeout[p]) if p in takeout else ''), ('the file name', name_time(p))):
+                    if t:
+                        times[p], guessed[p] = t, source
+                        break
         months = {p: t[:7] for p, t in times.items()}
         clip_of = live_photos.pairs(media)                 # clip -> still
         clips = {still: clip for clip, still in clip_of.items()}
@@ -287,11 +365,19 @@ class SortPlanner:
                     if sc in side:
                         side.discard(sc)
                         self.move(sc, self.free(dest + '.xmp'), 'sidecar of ' + os.path.basename(m), 'sidecar', group)
+                if m in takeout and takeout[m] in used:     # an edited copy shares the original's: it goes once
+                    used.discard(takeout[m])
+                    self.move(takeout[m], self.free(dest + '.json'), 'Google Takeout data of ' + os.path.basename(m), 'sidecar', group)
             taken = times.get(p) or next((times[m] for m in members if m in times), None)
             for mv in self.moves[first:]:
                 if taken and mv['kind'] != 'duplicate':
                     mv['t'] = taken          # when it was taken, for grouping into moments
-        return [p for p in files if not is_media(p) and (not p.lower().endswith('.xmp') or p in side)]
+                src = self.cfg.abs(mv['src'])
+                if src in guessed and mv['kind'] == 'sorted':
+                    mv['set_date'] = times[src].replace('-', ':', 2)   # written into the file when applied
+                    mv['why'] += f'; date from {guessed[src]}'
+        return [p for p in files if not is_media(p) and (not p.lower().endswith('.xmp') or p in side)
+                and (p not in takeout.values() or p in used)]
 
     # -- events
     def place_event(self, folder):
@@ -1105,6 +1191,10 @@ def apply_moves(cfg, moves, progress=_noop, record=None):
             except OSError as e:
                 entry.update(status='error', note=str(e))
             else:
+                if m.get('set_date'):          # before any copy, so the copy has the date too
+                    from . import nodate
+                    why = nodate.write_date(dst, m['set_date'])
+                    entry['note'] = f'date not written: {why}' if why else f'date {m["set_date"][:10].replace(":", "-")} written'
                 if m.get('also'):
                     entry['also'] = m['also']
                     try:
