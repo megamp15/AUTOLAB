@@ -31,7 +31,11 @@ when you apply. Photos with no date are not in a moment (they go to `_no_date`).
 filter shows and you ticked; ticks outside the filter wait. Three actions work on that selection:
 **Apply** (where the sorter chose), **Send to a folder…** (below), and **Move to _trash**, which moves
 them there at once under the path they had (Undo is in History). After any of them the moved files
-drop out of the list and the rest of the scan stays open, in the same view and filter: no rescan.
+drop out of the list as soon as you click, and the rest of the scan stays open, in the same view
+and filter: no rescan. The buttons stay usable while files move: each further Apply or Move to
+_trash queues behind the one running and becomes its own run in History. A move that fails
+(its file changed, or its destination is taken) comes back in the list, unticked. Shift-click a
+tick box to tick (or untick) everything from the last row or moment you ticked to that one.
 
 **Send to a folder** (beside Apply) points every move that is shown and ticked at a folder of your
 own, in place of where the sorter chose: screenshots you do not want in the library, say. Narrow the

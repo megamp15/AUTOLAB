@@ -573,6 +573,19 @@
     else if (j.kind === 'meta-edit') { Object.assign(state.meta, { done: j.result.run, failed: j.result.failed || [], info: {} }); }
     else if (j.kind === 'trash') { Object.assign(state.nodate, { done: j.result.run, failed: j.result.failed || [], files: null }); state.nodate.checked.clear(); }
     else if (j.kind === 'set-date') { Object.assign(state.nodate, { done: j.result.run, failed: j.result.failed || [], files: null }); state.nodate.checked.clear(); }
+    else if (j.kind === 'apply' && state.sort.plan && state.sort.plan.id === j.plan) {
+      const s = state.sort;
+      try {
+        if (j.result.failed) await reopenSort(j.plan);            // what failed is back in the list, unticked
+        else if (s.view === 'moments' && s.plan.stats.moments) { await refreshPlan(s); }
+        else await afterTick();
+      } catch (e) { s.plan = null; s.rows = []; }                  // the whole scan is done: nothing left in it
+      for (const [o, reload] of [[state.dupes, loadDupes], [state.immich, loadImmich]]) {
+        if (!o.plan) continue; const id = o.plan.id;
+        try { const open = (await api('/plans')).plans.find(x => x.id === id && !x.applied); if (open) await reload(id, true); } catch (e) { /* the next scan starts fresh */ }
+      }
+      s.done = j.result.run;
+    }
     else if (j.kind === 'apply') {
       const side = [state.sort, state.dupes, state.immich].find(x => x.plan && x.plan.id === j.plan) || state.sort;
       const load = side === state.dupes ? loadDupes : side === state.immich ? loadImmich : reopenSort;
@@ -647,6 +660,7 @@
     } else old.replaceWith(nu);
   }
   const busy = () => state.job && state.job.state === 'running';
+  const blocked = () => busy() && state.job.kind !== 'apply';      // Inbox applies queue, so they never block one another
 
   // ---- loading ----------------------------------------------------------------------------------
   async function refresh() {
@@ -673,9 +687,8 @@
   }
   const f0 = s => s.filter.moment && !s.total;      // the moment you were looking at is all done
   async function fetchRows(append) {
-    const s = state.sort, f = s.filter;
-    const q = new URLSearchParams({ kind: f.kind, pair: f.pair ? '1' : '', video: f.video ? '1' : '', types: f.types.join(','), q: f.q, moment: f.moment || '', offset: append ? s.rows.length : 0, limit: 200 });
-    const page = await api(`/plans/${s.plan.id}/moves?` + q);
+    const s = state.sort;
+    const page = await api(`/plans/${s.plan.id}/moves?` + rowQuery(append ? s.rows.length : 0, 200));
     s.total = page.total; s.shown = page.selected;
     s.rows = append ? s.rows.concat(page.moves) : page.moves;
     return page.moves;
@@ -728,11 +741,13 @@
   // A table that fills the screen and scrolls inside itself, so the page does not move under it.
   const fit = on => document.body.classList.toggle('fit', on);
   function render() {
+    const keep = state.tab === 'inbox' && sortUI && sortUI.body.isConnected ? { view: state.sort.view, top: sortUI.body.scrollTop } : null;
     fit(false);
     document.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === state.tab)));
     main.replaceChildren();
     ({ inbox: viewInbox, duplicates: viewDupes, nodate: viewNoDate, meta: viewMeta, albums: viewAlbums, immich: viewImmich, history: viewHistory })[state.tab]();
     const p = progressBlock(); if (p) main.prepend(p);
+    if (keep && sortUI && state.sort.view === keep.view) sortUI.body.scrollTop = keep.top;
     saveUI();
   }
   document.querySelector('.tabs').addEventListener('click', e => {
@@ -958,7 +973,11 @@
   function addRow(m) {
     const body = sortUI.body, key = m.group || 'm' + m.id;
     const row = el('div', 'tr pics' + (m.selected ? '' : ' off')), box = el('input', 'tick'); box.type = 'checkbox'; box.checked = m.selected;
-    box.setAttribute('aria-label', 'Include this move'); box.onchange = () => toggleKeys([key], box.checked);
+    box.setAttribute('aria-label', 'Include this move'); box.title = 'Shift-click to tick everything from the last row you ticked to this one';
+    let shift = false; box.addEventListener('click', e => { shift = e.shiftKey; });
+    box.onchange = () => { const s = state.sort, at = s.rows.indexOf(m), from = s.rows.indexOf(s.anchor);
+      const keys = shift && from >= 0 && at >= 0 ? [...new Set(s.rows.slice(Math.min(from, at), Math.max(from, at) + 1).map(x => x.group || 'm' + x.id))] : [key];
+      s.anchor = m; toggleKeys(keys, box.checked); };
     const to = el('span', 'path to', m.dst); if (key.startsWith('pair:')) to.append(el('span', 'live', 'LIVE PHOTO'));
     if (m.also) to.append(el('div', 'also', '+ copy in ' + m.also));
     const kept = m.kind === 'duplicate' ? m.why.replace(/^copy of /, '') : '';
@@ -984,7 +1003,11 @@
   function addMoment(c, replace) {
     const s = state.sort, card = el('div', 'moment' + (c.selected ? '' : ' off')), box = el('input', 'tick'); box.type = 'checkbox';
     box.checked = c.selected > 0; box.indeterminate = c.selected > 0 && c.selected < c.photos; box.setAttribute('aria-label', 'Include this moment');
-    box.onchange = () => momentTick(c, box.checked);
+    box.title = 'Shift-click to tick every moment from the last one you ticked to this one';
+    let shift = false; box.addEventListener('click', e => { shift = e.shiftKey; });
+    box.onchange = () => { const s = state.sort, at = s.moments.findIndex(x => x.id === c.id), from = s.manchor ? s.moments.findIndex(x => x.id === s.manchor) : -1;
+      const ids = shift && from >= 0 && at >= 0 ? s.moments.slice(Math.min(from, at), Math.max(from, at) + 1).map(x => x.id) : [c.id];
+      s.manchor = c.id; momentsTick(ids, box.checked); };
     const main = el('div');
     main.append(el('h3', null, `${momentTitle(c)} · ${c.photos.toLocaleString()} photo${c.photos === 1 ? '' : 's'}`),
       el('div', 'muted', 'from ' + c.from.map(f => f === '_inbox' ? 'the inbox' : f).join(', ')));
@@ -1010,6 +1033,10 @@
   }
   async function redrawMoments(ids) {               // only the cards that changed, in place: nothing else moves
     const s = state.sort; await refreshPlan(s);
+    if (ids.length > 5) {                            // a range: one fetch for all the cards already loaded
+      const page = await api(`/plans/${s.plan.id}/moments?` + qs({ offset: 0, limit: Math.min(100, Math.max(30, s.moments.length)) }));
+      s.mtotal = page.total; s.moments = page.moments; s.moments.forEach(c => addMoment(c, true)); paintSort(); return;
+    }
     for (const id of ids) {
       const c = (await api(`/plans/${s.plan.id}/moments?` + qs({ id }))).moments[0]; if (!c) continue;
       s.moments = s.moments.map(x => x.id === id ? c : x); addMoment(c, true);
@@ -1018,9 +1045,9 @@
     paintSort();
   }
   const momentFilter = c => ({ kind: '', pair: false, video: false, types: [], q: '', moment: c.id });
-  async function momentTick(c, on) {
+  async function momentsTick(ids, on) {
     const s = state.sort; updating(sortUI.info, sortUI.apply);
-    try { await api('/plans/' + s.plan.id, { method: 'PATCH', body: { filter: momentFilter(c), selected: on } }); await redrawMoments([c.id]); } catch (e) { fail(e); }
+    try { await api('/plans/' + s.plan.id, { method: 'PATCH', body: { moments: ids, selected: on } }); await redrawMoments(ids); } catch (e) { fail(e); }
   }
   // Remembered so the next moment can get the same choices in one click: a trip's days, one after another.
   async function momentSave(c, folder, copy, remember = true) {
@@ -1049,8 +1076,8 @@
     u.info.innerHTML = `<b>${s.shown.toLocaleString()}</b> of ${s.total.toLocaleString()} shown ticked` + (p.selected > s.shown ? ` <span class="muted">· ${(p.selected - s.shown).toLocaleString()} more ticked outside this filter, not applied</span>` : '');
     if (u.moments) u.info.innerHTML = `<b>${p.selected.toLocaleString()}</b> of ${p.moves.toLocaleString()} moves ticked <span class="muted">· ${s.mtotal.toLocaleString()} moments</span>`;
     const n = u.moments ? p.selected : s.shown;     // in Files, only what the filter shows is applied
-    u.apply.textContent = 'Apply ' + n.toLocaleString() + (n === 1 ? ' move' : ' moves'); u.apply.disabled = busy() || !n; u.send.disabled = busy() || !s.shown;
-    u.bin.textContent = n ? `Move ${n.toLocaleString()} to _trash` : 'Move to _trash'; u.bin.disabled = busy() || !n;
+    u.apply.textContent = 'Apply ' + n.toLocaleString() + (n === 1 ? ' move' : ' moves'); u.apply.disabled = blocked() || !n; u.send.disabled = blocked() || !s.shown;
+    u.bin.textContent = n ? `Move ${n.toLocaleString()} to _trash` : 'Move to _trash'; u.bin.disabled = blocked() || !n;
   }
   async function reloadRows() {
     const s = state.sort; await fetchRows(false);
@@ -1116,10 +1143,24 @@
     cancel.onclick = () => dlg.close(); back.onclick = () => save(''); go.onclick = () => save(at.join('/')); both.onclick = () => save(at.join('/'), true);
     row.append(cancel, back, both, go); dlg.append(lead, crumbs, list, add, err, row); dlg.showModal(); show(); if (named) name.focus();
   }
+  const rowQuery = (offset, limit) => { const f = state.sort.filter; return new URLSearchParams({ kind: f.kind, pair: f.pair ? '1' : '', video: f.video ? '1' : '', types: f.types.join(','), q: f.q, moment: f.moment || '', offset, limit }); };
   async function afterTick() {
-    const s = state.sort; await refreshPlan(s); const f = s.filter;
-    const page = await api(`/plans/${s.plan.id}/moves?` + new URLSearchParams({ kind: f.kind, pair: f.pair ? '1' : '', video: f.video ? '1' : '', types: f.types.join(','), q: f.q, moment: f.moment || '', limit: 1 }));
+    const s = state.sort; await refreshPlan(s);
+    const page = await api(`/plans/${s.plan.id}/moves?` + rowQuery(0, 1));
     s.total = page.total; s.shown = page.selected; paintSort();
+  }
+  // Queued to apply: those rows (or moments) leave the list now, where you are; what fails comes back.
+  async function afterQueued() {
+    const s = state.sort;
+    if (s.view === 'moments' && s.plan.stats.moments) {
+      await refreshPlan(s);
+      const page = await api(`/plans/${s.plan.id}/moments?` + qs({ offset: 0, limit: Math.min(100, Math.max(30, s.moments.length)) }));
+      s.mtotal = page.total; s.moments = page.moments;
+    } else {
+      s.rows = s.rows.filter(m => !m.selected); s.anchor = null;
+      await afterTick();
+    }
+    render();
   }
 
   // ---- Duplicates -----------------------------------------------------------------------------------
@@ -1679,7 +1720,7 @@
       typed = el('input', 'search'); typed.placeholder = 'Type DELETE to confirm'; typed.style.cssText = 'width:100%;margin-bottom:14px'; go.disabled = true;
       typed.oninput = () => { go.disabled = typed.value !== 'DELETE'; }; dlg.append(typed);
     }
-    go.onclick = async () => { dlg.close(); try { watchJob((await api(`/plans/${plan.id}/apply`, { method: 'POST', body: del ? { confirm: 'DELETE' } : only ? { filter: only.filter, trash: !!only.trash } : {} })).job); render(); } catch (e) { fail(e); } };
+    go.onclick = async () => { dlg.close(); try { watchJob((await api(`/plans/${plan.id}/apply`, { method: 'POST', body: del ? { confirm: 'DELETE' } : only ? { filter: only.filter, trash: !!only.trash } : {} })).job); if (plan.kind === 'sort') await afterQueued(); else render(); } catch (e) { fail(e); } };
     row.append(cancel, go); dlg.append(row); dlg.showModal(); if (typed) typed.focus();
   }
   // A row that opens something: it says so with the pointer, the hover and the keyboard.

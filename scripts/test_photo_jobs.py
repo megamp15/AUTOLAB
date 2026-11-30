@@ -2389,6 +2389,59 @@ class Api(Library):
         self.assertEqual(self.wait()['state'], 'done')
         self.assertIn('_inbox/loose/blurry.JPG', self.tree())
 
+    def test_applies_queue_while_one_runs_and_what_is_queued_leaves_the_list_at_once(self):
+        for n, month in ((1, '2025-06'), (2, '2025-07'), (3, '2025-08')):
+            self.put(f'_inbox/loose/IMG_{n}.JPG', str(n), month)
+        self.sync_dates()
+        self.call('POST', '/api/plans', {'kind': 'sort'})
+        plan_id = self.wait()['result']['plan']
+        self.call('PATCH', f'/api/plans/{plan_id}', {'all': True})
+        gate, real = threading.Event(), core.apply_moves
+        def slow(*a, **k):
+            gate.wait(5)
+            return real(*a, **k)
+        with mock.patch.object(core, 'apply_moves', slow):
+            self.call('POST', f'/api/plans/{plan_id}/apply', {'filter': {'q': 'IMG_1'}})
+            _, page = self.call('GET', f'/api/plans/{plan_id}/moves')
+            self.assertEqual(page['total'], 2)                               # IMG_1 is gone from the list already
+            status, doc = self.call('POST', f'/api/plans/{plan_id}/apply', {'filter': {'q': 'IMG_2'}, 'trash': True})
+            self.assertEqual((status, doc['job']['queued']), (202, 1))
+            status, _ = self.call('PATCH', f'/api/plans/{plan_id}', {'groups': ['m2'], 'selected': False})
+            self.assertEqual(status, 200)                                    # still choosing while it runs
+            gate.set()
+            job = self.wait()
+        self.assertEqual((job['state'], len(job['result']['runs'])), ('done', 2), job)
+        self.assertEqual(self.tree(), ['_inbox/loose/IMG_3.JPG', '_trash/_inbox/loose/IMG_2.JPG', 'library/2025/06/IMG_1.JPG'])
+        _, plan = self.call('GET', f'/api/plans/{plan_id}')
+        self.assertEqual((plan['applied'], plan['moves'], plan['pending']), (None, 1, 0))
+
+    def test_a_range_of_moments_is_ticked_in_one_go(self):
+        self.put('_inbox/loose/IMG_1.JPG', 'a', '2025-06')
+        self.put('_inbox/loose/IMG_2.JPG', 'b', '2025-07')
+        self.put('_inbox/loose/IMG_3.JPG', 'c', '2025-08')
+        self.sync_dates()
+        self.call('POST', '/api/plans', {'kind': 'sort'})
+        plan_id = self.wait()['result']['plan']
+        _, cards = self.call('GET', f'/api/plans/{plan_id}/moments')
+        ids = [c['id'] for c in cards['moments']]
+        self.call('PATCH', f'/api/plans/{plan_id}', {'moments': ids[:2], 'selected': True})
+        _, cards = self.call('GET', f'/api/plans/{plan_id}/moments')
+        self.assertEqual([c['selected'] for c in cards['moments']], [1, 1, 0])
+
+    def test_a_move_that_fails_comes_back_unticked(self):
+        self.put('_inbox/loose/IMG_1.JPG', 'a', '2025-06')
+        self.put('_inbox/loose/IMG_2.JPG', 'b', '2025-07')
+        self.sync_dates()
+        self.call('POST', '/api/plans', {'kind': 'sort'})
+        plan_id = self.wait()['result']['plan']
+        self.call('PATCH', f'/api/plans/{plan_id}', {'all': True})
+        self.put('library/2025/07/IMG_2.JPG', 'something else got there first')
+        self.call('POST', f'/api/plans/{plan_id}/apply')
+        job = self.wait()
+        self.assertEqual(job['result']['failed'], 1, job)
+        _, page = self.call('GET', f'/api/plans/{plan_id}/moves')
+        self.assertEqual([(m['src'], m['selected']) for m in page['moves']], [('_inbox/loose/IMG_2.JPG', False)])
+
     def test_only_one_job_runs_at_a_time(self):
         gate = threading.Event()
         self.app.jobs.start('slow', lambda progress: gate.wait(5))
