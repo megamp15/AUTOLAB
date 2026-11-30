@@ -27,7 +27,7 @@ def inbox_counts(cfg):
     def count(*parts):
         base = os.path.join(cfg.root, *parts)
         return sum(1 for p in core.files_under(base) if core.is_media(p)) if os.path.isdir(base) else 0
-    return {'loose': count(*core.LOOSE), 'events': count(*core.EVENTS), 'no_date': count(core.NODATE),
+    return {'loose': sum(1 for p in core.loose_files(cfg) if core.is_media(p)), 'events': count(*core.EVENTS), 'no_date': count(core.NODATE),
             'duplicates': count(core.DUPS), 'trash': count(core.TRASH)}
 
 
@@ -40,15 +40,16 @@ def is_video_move(move):
     return previews.is_video(move['src']) and not (move.get('group') or '').startswith('pair:')
 
 
-def matching(plan, cfg, kind='', pair=False, text='', dup=None, video=False, types=()):
+def matching(plan, cfg, kind='', pair=False, text='', dup=None, video=False, types=(), moment=''):
     """The plan's moves that pass a filter: a kind, Live Photos only, videos only, some file types,
-    and/or text in a path or reason."""
+    one moment, and/or text in a path or reason."""
     moves = (dup or (lambda p: core.duplicate_moves(cfg, p)))(plan)[0] if plan['kind'] == 'duplicates' else plan['moves']
     text, types = text.lower(), {t.lower() for t in types if t}
     return [m for m in moves if (not kind or m['kind'] == kind)
             and (not types or core.file_type(m['src']) in types)
             and (not pair or (m.get('group') or '').startswith('pair:'))
             and (not video or is_video_move(m))
+            and (not moment or m.get('moment') == moment)
             and (not text or text in m['src'].lower() or text in m['dst'].lower() or text in m['why'].lower())]
 
 
@@ -220,12 +221,22 @@ class App:
         if m and method == 'GET':
             plan = j.plan(m.group(1))
             one = lambda k: query.get(k, [''])[0]
-            rows = matching(plan, cfg, one('kind'), one('pair') == '1', one('q'), self.duplicate_view, one('video') == '1', one('types').split(','))
+            rows = matching(plan, cfg, one('kind'), one('pair') == '1', one('q'), self.duplicate_view, one('video') == '1', one('types').split(','), one('moment'))
             off, lim = int(one('offset') or 0), min(int(one('limit') or 100), 500)
             excluded, kinds = set(plan.get('excluded', [])), set(plan.get('excluded_kinds', []))
             on = lambda x: group_key(x) not in excluded and x['kind'] not in kinds
             return 200, {'total': len(rows), 'selected': sum(1 for x in rows if on(x)), 'offset': off,
                          'moves': [{**x, 'selected': on(x)} for x in rows[off:off + lim]]}
+        m = re.fullmatch(r'/api/plans/([\w-]+)/moments', path)
+        if m and method == 'GET':
+            plan = j.plan(m.group(1))
+            if plan['kind'] != 'sort':
+                return 404, {'error': 'only Inbox plans have moments'}
+            cards = core.moment_cards(plan, cfg.library)
+            if query.get('id'):            # one card, to redraw it after a choice
+                cards = [c for c in cards if c['id'] == query['id'][0]]
+            off, lim = max(0, int(query.get('offset', ['0'])[0] or 0)), min(int(query.get('limit', ['30'])[0] or 30), 100)
+            return 200, {'total': len(cards), 'offset': off, 'moments': cards[off:off + lim]}
         m = re.fullmatch(r'/api/plans/([\w-]+)/items', path)
         if m and method == 'GET':
             plan = j.plan(m.group(1))
@@ -267,14 +278,14 @@ class App:
                     if plan['kind'] != 'sort':
                         return 400, {'error': 'only Inbox moves can be sent to a folder'}
                     ticked = {x['id'] for x in core.selected_moves(plan, cfg)}
-                    shown = matching(plan, cfg, f.get('kind', ''), bool(f.get('pair')), f.get('q', ''), None, bool(f.get('video')), f.get('types') or ())
+                    shown = matching(plan, cfg, f.get('kind', ''), bool(f.get('pair')), f.get('q', ''), None, bool(f.get('video')), f.get('types') or (), f.get('moment', ''))
                     changed = core.send_to_folder(cfg, plan, [x['id'] for x in shown if x['id'] in ticked], body['folder'], bool(body.get('copy')))
                     j.save_plan(plan)
                     return 200, {'ok': True, 'changed': changed}
                 keys = ([f'immich:{i["id"]}' for i in matching_items(plan, f.get('status', ''), bool(f.get('live')), f.get('q', ''))]
                         if plan['kind'] == 'immich' else
                         [g['id'] for g in matching_groups(plan, f.get('q', ''), f.get('scope', ''), cfg)] if plan['kind'] == 'duplicates' else
-                        [group_key(x) for x in matching(plan, cfg, f.get('kind', ''), bool(f.get('pair')), f.get('q', ''), self.duplicate_view, bool(f.get('video')), f.get('types') or ())])
+                        [group_key(x) for x in matching(plan, cfg, f.get('kind', ''), bool(f.get('pair')), f.get('q', ''), self.duplicate_view, bool(f.get('video')), f.get('types') or (), f.get('moment', ''))])
                 for key in keys:
                     (excluded.discard if body.get('selected') else excluded.add)(key)
             if 'kind' in body:

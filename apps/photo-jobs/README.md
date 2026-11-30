@@ -19,6 +19,14 @@ quick filters (a kind, Videos, or Live photos), and **File type** beside them ti
 extensions (PNG, HEIC, MOV); the checkbox in the header ticks or unticks
 everything shown; ticking a row changes only that row.
 
+**Moments** (beside Files, above the list) groups the loose photos by when they were taken: a run of
+photos with no gap over four hours is one moment, so an outing or one day of a trip is one card. Each card
+shows when, how many, where they came from and where they are going, with a few thumbnails, and decides
+for the whole moment: **Make an event…** (a folder in that month), **Family folder…** (send, or copy
+too), the tick box, or **Show files** for the rows. **Same as before** repeats the choices you made on
+the last card you changed, so a trip's days take one click each. It changes only the plan; files move
+when you apply. Photos with no date are not in a moment (they go to `_no_date`).
+
 **Send to a folder** (beside Apply) points every move that is shown and ticked at a folder of your
 own, in place of where the sorter chose: screenshots you do not want in the library, say. Narrow the
 list first (File type: PNG, or search `Screenshot`), then browse to a folder in the dialog or add
@@ -33,7 +41,7 @@ the family folder at no extra space. Undo removes the copy only if it is still i
 
 Where things are put decides what happens to them:
 
-- `_inbox/loose/` each photo and video is dated by ExifTool and filed in `library/YYYY/MM/`.
+- `_inbox/loose/` each photo and video is dated by ExifTool and filed in `library/YYYY/MM/`. So is anything else in `_inbox` outside `events/`: a phone or camera folder copied in as it is (`_inbox/GoPro/`, `_inbox/iPhone/`) needs no moving first.
 - `_inbox/events/<folder>` each folder moves whole into the month most of its photos are from (or the month before, if it has at least half as many there).
 - `library/YYYY/<folder>` a folder directly in a year is an event too.
 - Photos with no recording time go to `_no_date/`; copies of photos already filed go to `_duplicates/` beside the kept copy.

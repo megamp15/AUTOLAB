@@ -11,12 +11,18 @@ gone or whose destination now exists. Nothing here deletes a photo; "duplicates"
 _duplicates/ beside the copy that is kept.
 
 Where things are put decides what happens to them; names do not matter:
-  _inbox/loose/          every photo and video is sorted on its own into library/YYYY/MM/
+  _inbox/loose/          every photo and video is sorted on its own into library/YYYY/MM/; so is
+                         everything else in _inbox that is not under events/ (a phone or camera
+                         dump copied in as it is, like _inbox/GoPro/)
   _inbox/events/         each folder is one event and moves whole into library/YYYY/MM/<folder>:
                          the month most of its photos are from, or the month before that if it has
                          at least half as many (the event started there)
   library/YYYY/<folder>  a folder directly in a year folder (not a month) is an event too
 A Live Photo's still and clip (see pairs.py) are dated, named and filed as one.
+
+Loose photos are also grouped into moments for the review: runs of photos with no gap longer
+than MOMENT_GAP between them, roughly one outing or one day of a trip. A moment is only a way to
+decide for many photos at once ("these are the Japan Trip"); it changes nothing on the disk.
 
 _family/ is the family's shared folder, mounted inside the media folder (Immich never sees it). Files
 get there by "Send to a folder", and the clean-up of empty folders leaves it alone. The duplicate
@@ -54,6 +60,7 @@ NAMED = re.compile(r'^((?:19|20)\d\d)[_-](0[1-9]|1[0-2])[_-]')
 NODATE, DUPS, TRASH, FAMILY = '_no_date', '_duplicates', '_trash', '_family'
 REMOVED = TRASH      # what Immich's trash plan moves aside: the same one folder to look through and empty yourself
 LOOSE, EVENTS = ('_inbox', 'loose'), ('_inbox', 'events')
+MOMENT_GAP = 4 * 3600   # seconds without a photo that end a moment: a night always does, lunch does not
 
 
 class Config:
@@ -95,20 +102,49 @@ def is_media(path):
     return os.path.splitext(path)[1].lower() in MEDIA
 
 
-def recording_months(paths, progress=_noop):
-    """{path: 'YYYY-MM'} for the files ExifTool can date."""
+def recording_times(paths, progress=_noop):
+    """{path: 'YYYY-MM-DD HH:MM:SS'} for the files ExifTool can date."""
     out = {}
     for i in range(0, len(paths), 500):
-        res = subprocess.run(['exiftool', '-json', '-api', 'QuickTimeUTC', '-api', 'LargeFileSupport=1', '-d', '%Y-%m',
+        res = subprocess.run(['exiftool', '-json', '-api', 'QuickTimeUTC', '-api', 'LargeFileSupport=1', '-d', '%Y-%m-%d %H:%M:%S',
                               *[f'-{t}' for t in DATE_TAGS], *paths[i:i + 500]],
                              capture_output=True, text=True).stdout
         for r in json.loads(res or '[]'):
             for t in DATE_TAGS:
                 v = str(r.get(t, ''))
-                if re.match(r'^(19[7-9]\d|20\d\d)-(0[1-9]|1[0-2])$', v):
+                if re.match(r'^(19[7-9]\d|20\d\d)-(0[1-9]|1[0-2])-\d\d \d\d:\d\d:\d\d$', v):
                     out[r['SourceFile']] = v
                     break
         progress(min(i + 500, len(paths)), len(paths), 'reading recording dates')
+    return out
+
+
+def recording_months(paths, progress=_noop):
+    """{path: 'YYYY-MM'} for the files ExifTool can date."""
+    return {p: t[:7] for p, t in recording_times(paths, progress).items()}
+
+
+PACKAGES = ('.photoslibrary', '.aplibrary', '.migratedphotolibrary')   # an app's library: its thumbnails are not photos to file
+
+
+def loose_files(cfg, skipped=None):
+    """Everything in the inbox that is sorted file by file: all of _inbox except events/. A photo
+    library package (Apple Photos, Aperture) is left alone and added to `skipped`."""
+    inbox, events = os.path.join(cfg.root, LOOSE[0]), os.path.join(cfg.root, *EVENTS)
+    out = []
+    for d, ds, fs in os.walk(inbox):
+        keep = []
+        for x in sorted(ds):
+            p = os.path.join(d, x)
+            if x in SKIP or p == events:
+                continue
+            if x.lower().endswith(PACKAGES):
+                if skipped is not None:
+                    skipped.append(p)
+                continue
+            keep.append(x)
+        ds[:] = keep
+        out += [os.path.join(d, f) for f in sorted(fs) if f not in SKIP and not f.startswith('._')]
     return out
 
 
@@ -207,7 +243,8 @@ class SortPlanner:
     def sort_loose(self, files):
         media = [p for p in files if is_media(p)]
         side = {p for p in files if p.lower().endswith('.xmp')}
-        months = recording_months(media, self.progress)
+        times = recording_times(media, self.progress)
+        months = {p: t[:7] for p, t in times.items()}
         clip_of = live_photos.pairs(media)                 # clip -> still
         clips = {still: clip for clip, still in clip_of.items()}
         for p in media:
@@ -216,6 +253,7 @@ class SortPlanner:
             members = [p] + ([clips[p]] if p in clips else [])
             group = f'pair:{self.cfg.rel(p)}' if len(members) > 1 else None
             self.pairs += len(members) > 1
+            first = len(self.moves)
             dups = [self.duplicate_of(m) for m in members]
             if all(dups):   # every half is already sorted: each is filed beside its copy
                 dests = [self.drop_duplicate(m, d, group) for m, d in zip(members, dups)]
@@ -249,6 +287,10 @@ class SortPlanner:
                     if sc in side:
                         side.discard(sc)
                         self.move(sc, self.free(dest + '.xmp'), 'sidecar of ' + os.path.basename(m), 'sidecar', group)
+            taken = times.get(p) or next((times[m] for m in members if m in times), None)
+            for mv in self.moves[first:]:
+                if taken and mv['kind'] != 'duplicate':
+                    mv['t'] = taken          # when it was taken, for grouping into moments
         return [p for p in files if not is_media(p) and (not p.lower().endswith('.xmp') or p in side)]
 
     # -- events
@@ -309,10 +351,11 @@ class SortPlanner:
         stray = sorted(y for y in os.listdir(cfg.root) if YEAR.match(y) and os.path.isdir(os.path.join(cfg.root, y)))
         if stray:
             self.notes.append(f'year folders outside {cfg.library}/: {", ".join(stray)}; move them into it')
-        loose_dir, events_dir = os.path.join(cfg.root, *LOOSE), os.path.join(cfg.root, *EVENTS)
-        left = []
-        if os.path.isdir(loose_dir):
-            left += self.sort_loose(list(files_under(loose_dir)))
+        events_dir = os.path.join(cfg.root, *EVENTS)
+        packages = []
+        left = self.sort_loose(loose_files(cfg, packages))
+        for p in packages:
+            self.notes.append(f'a photo library package, left where it is (export its photos into the inbox instead): {cfg.rel(p)}')
         if os.path.isdir(events_dir):
             for name in sorted(os.listdir(events_dir)):
                 p = os.path.join(events_dir, name)
@@ -339,11 +382,83 @@ def plan_sort(cfg, progress=_noop):
         left = planner.run()
     finally:
         cache.close()
+    moments = assign_moments(planner.moves)
     kinds = collections.Counter(m['kind'] for m in planner.moves)
     return {'kind': 'sort', 'moves': planner.moves, 'left': [cfg.rel(p) for p in left],
             'notes': planner.notes,
             'stats': {'moves': len(planner.moves), 'kinds': dict(kinds), 'pairs': planner.pairs,
-                      'left': len(left), 'empty_folders': len(prune_empty(cfg, False))}}
+                      'left': len(left), 'empty_folders': len(prune_empty(cfg, False)), 'moments': moments}}
+
+
+def _unit(m):
+    """What is decided as one: a Live Photo pair, or a file. A sidecar goes with its photo."""
+    return m.get('group') or f'm{m["id"]}'
+
+
+def assign_moments(moves):
+    """Give each dated loose move a moment ('k1', 'k2', … in time order): photos with no gap of
+    more than MOMENT_GAP between them. A sidecar follows the photo it describes. Returns how many."""
+    ts = {}
+    for m in moves:
+        if m.get('t') and m['kind'] != 'sidecar':
+            ts.setdefault(_unit(m), m['t'])
+    order = sorted(ts, key=lambda k: ts[k])
+    which, n, last = {}, 0, None
+    for k in order:
+        t = time.mktime(time.strptime(ts[k], '%Y-%m-%d %H:%M:%S'))
+        if last is None or t - last > MOMENT_GAP:
+            n += 1
+        which[k], last = f'k{n}', t
+    by_name = {}                       # IMG_1.HEIC and IMG_1 -> its moment, for sidecars named either way
+    for m in moves:
+        if m.get('t') and m['kind'] != 'sidecar':
+            by_name[m['src']] = by_name[os.path.splitext(m['src'])[0]] = which[_unit(m)]
+    for m in moves:
+        if m.get('t'):
+            k = which.get(_unit(m)) or (by_name.get(m['src'][:-4]) if m['kind'] == 'sidecar' else None)
+            if k:
+                m['moment'] = k
+    return n
+
+
+def moment_cards(plan, library='library'):
+    """One card per moment, in time order: when, how many photos, where they came from, where they
+    are going now (choices already made included) and a few to look at."""
+    off_groups, off_kinds = set(plan.get('excluded', [])), set(plan.get('excluded_kinds', []))
+    cards = {}
+    for m in plan['moves']:
+        k = m.get('moment')
+        if not k:
+            continue
+        c = cards.setdefault(k, {'id': k, 'start': m['t'], 'end': m['t'], 'units': set(), 'on': set(),
+                                 'files': 0, 'from': collections.Counter(), 'to': collections.Counter(),
+                                 'also': collections.Counter(), 'months': collections.Counter(), 'sample': [], 'custom': False})
+        c['files'] += 1
+        c['custom'] |= m['kind'] == 'folder' or bool(m.get('also'))
+        if m['kind'] == 'sidecar':
+            continue
+        unit = _unit(m)
+        c['start'], c['end'] = min(c['start'], m['t']), max(c['end'], m['t'])
+        if unit not in c['units']:     # a Live Photo counts once, by its still
+            c['units'].add(unit)
+            if unit not in off_groups and m['kind'] not in off_kinds:
+                c['on'].add(unit)
+            c['months'][m['t'][:7]] += 1
+            parts = m['src'].split('/')
+            c['from'][parts[1] if len(parts) > 2 else LOOSE[0]] += 1
+            c['to'][os.path.dirname(m['dst'])] += 1
+            if m.get('also'):
+                c['also'][os.path.dirname(m['also'])] += 1
+            if len(c['sample']) < 8:
+                c['sample'].append(m['src'])
+    out = []
+    for c in sorted(cards.values(), key=lambda c: c['start']):
+        month = c['months'].most_common(1)[0][0]
+        out.append({'id': c['id'], 'start': c['start'], 'end': c['end'], 'photos': len(c['units']), 'selected': len(c['on']),
+                    'files': c['files'], 'month': month, 'event_in': f'{library}/{month[:4]}/{month[5:]}',   # where a new event for it goes
+                    'from': [k for k, _ in c['from'].most_common()], 'to': [list(x) for x in c['to'].most_common()], 'also': [list(x) for x in c['also'].most_common()],
+                    'sample': c['sample'], 'custom': c['custom']})
+    return out
 
 
 # ----------------------------------------------------------------------------------------------

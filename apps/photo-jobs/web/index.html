@@ -93,6 +93,14 @@
   .path .to { opacity:.95; }
   .why { color:var(--dim); font-size:11.5px; margin-top:2px; }
   .also { font-size:12px; color:var(--dim); margin-top:4px; }
+  /* a moment: photos taken close together, decided as one */
+  .moment { display:grid; grid-template-columns:28px minmax(0,1fr); gap:4px 12px; padding:12px; border-bottom:1px solid var(--soft); }
+  .moment.off { opacity:.42; }
+  .moment h3 { margin:0; font:500 14px 'Space Grotesk',sans-serif; }
+  .moment .where { font-size:12.5px; overflow-wrap:anywhere; }
+  .moment .strip { display:flex; gap:6px; flex-wrap:wrap; margin:6px 0 4px; }
+  .moment .strip .thumb.blank { cursor:default; }
+  .moment .acts { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
   .live { font-family:'IBM Plex Mono',monospace; font-size:10px; letter-spacing:.1em; border:1px solid var(--line); border-radius:3px; padding:0 5px; margin-left:8px; color:var(--dim); }
   .bar { position:sticky; bottom:12px; z-index:3; display:flex; align-items:center; gap:14px; flex-wrap:wrap; border:1px solid var(--fg); border-radius:6px; background:color-mix(in srgb,var(--bg) 92%,transparent); backdrop-filter:blur(8px); padding:12px 16px; }
   input.search { background:transparent; color:inherit; border:1px solid var(--line); border-radius:4px; padding:6px 10px; font:inherit; font-size:12.5px; min-width:220px; }
@@ -309,7 +317,7 @@
 
   const TABS = ['inbox', 'duplicates', 'nodate', 'meta', 'albums', 'immich', 'history'];
   const state = { tab: location.hash.slice(1) || 'inbox', status: null, job: null, dark: true, runs: [], immichInfo: null, activity: [], loading: {},
-                  sort: { plan: null, rows: [], total: 0, shown: 0, filter: { kind: '', pair: false, video: false, types: [], q: '' }, done: null },
+                  sort: { plan: null, rows: [], total: 0, shown: 0, filter: { kind: '', pair: false, video: false, types: [], q: '', moment: '' }, done: null, view: 'files', moments: [], mtotal: 0, last: null },
                   dupes: { plan: null, groups: [], total: 0, q: '', scope: '', done: null },
                   nodate: { files: null, checked: new Set(), q: '', date: '', time: '12:00', done: null, failed: [], view: 'tiles', filter: 'all' },
                   meta: { q: '', folder: '', kind: '', files: null, total: 0, folders: [], info: {}, checked: new Set(), ref: null, done: null, failed: [],
@@ -647,17 +655,23 @@
   }
   async function loadSort(id, resumed) {
     const s = state.sort;
-    s.plan = await api('/plans/' + id); s.done = null; s.filter = { kind: '', pair: false, video: false, types: [], q: '' };
-    if (resumed && savedUI.sort) { const f = savedUI.sort; s.filter = { kind: (s.plan.stats.kinds || {})[f.kind] ? f.kind : '', pair: !!f.pair && !!s.plan.stats.pairs, video: !f.pair && !!f.video && !!s.plan.videos, types: (f.types || []).filter(t => (s.plan.types || {})[t]), q: f.q || '' }; }
-    await fetchRows(false);
+    s.plan = await api('/plans/' + id); s.done = null; s.filter = { kind: '', pair: false, video: false, types: [], q: '', moment: '' }; s.moments = []; s.last = null;
+    if (!s.plan.stats.moments) s.view = 'files';
+    if (resumed && savedUI.sort) { const f = savedUI.sort; s.filter = { kind: (s.plan.stats.kinds || {})[f.kind] ? f.kind : '', pair: !!f.pair && !!s.plan.stats.pairs, video: !f.pair && !!f.video && !!s.plan.videos, types: (f.types || []).filter(t => (s.plan.types || {})[t]), q: f.q || '', moment: '' }; }
+    await fetchRows(false); if (s.view === 'moments') await fetchMoments(false);
   }
   async function fetchRows(append) {
     const s = state.sort, f = s.filter;
-    const q = new URLSearchParams({ kind: f.kind, pair: f.pair ? '1' : '', video: f.video ? '1' : '', types: f.types.join(','), q: f.q, offset: append ? s.rows.length : 0, limit: 200 });
+    const q = new URLSearchParams({ kind: f.kind, pair: f.pair ? '1' : '', video: f.video ? '1' : '', types: f.types.join(','), q: f.q, moment: f.moment || '', offset: append ? s.rows.length : 0, limit: 200 });
     const page = await api(`/plans/${s.plan.id}/moves?` + q);
     s.total = page.total; s.shown = page.selected;
     s.rows = append ? s.rows.concat(page.moves) : page.moves;
     return page.moves;
+  }
+  async function fetchMoments(append) {
+    const s = state.sort, page = await api(`/plans/${s.plan.id}/moments?` + qs({ offset: append ? s.moments.length : 0, limit: 30 }));
+    s.mtotal = page.total; s.moments = append ? s.moments.concat(page.moments) : page.moments;
+    return page.moments;
   }
   async function loadDupes(id, resumed) {
     const d = state.dupes; d.plan = await api('/plans/' + id); d.done = null; d.q = resumed ? savedUI.dupesQ || '' : ''; d.scope = resumed && ['library', 'outside', 'multi', 'family'].includes(savedUI.dupesScope) ? savedUI.dupesScope : '';
@@ -888,7 +902,7 @@
   function viewInbox() {
     const s = state.sort, st = state.status;
     main.append(headPanel({
-      title: 'Inbox', text: 'Photos dropped in _inbox/loose are dated one by one; each folder in _inbox/events moves whole. Scanning first unpacks any zip file there, beside the zip, and moves the zip to _trash once every file in it is checked. Nothing else moves until you apply.',
+      title: 'Inbox', text: 'Photos anywhere in _inbox (a loose pile, or a phone or camera folder copied in as it is) are dated one by one; each folder in _inbox/events moves whole. Moments groups the loose photos by when they were taken, so you can name a whole outing or trip day at once. Scanning first unpacks any zip file there, beside the zip, and moves the zip to _trash once every file in it is checked. Nothing else moves until you apply.',
       last: () => lastScan('sort'), label: s.plan ? 'Scan again' : 'Scan inbox', action: () => startPlan('sort', s, x => { x.plan = null; x.rows = []; }),
       stats: st && [[st.inbox.loose, 'loose · waiting', 'Photos in _inbox/loose, not sorted yet'], [st.inbox.events, 'in events · waiting', 'Photos in _inbox/events folders, not placed yet'],
                     [st.inbox.no_date, 'no date · set aside', 'Put aside in _no_date by an earlier run because no date is stored inside them. Click to look at them and give them a date.', 'nodate'],
@@ -902,20 +916,29 @@
     const types = Object.entries(p.types || {}).sort((a, b) => b[1] - a[1]).map(([t, n]) => [t, t.toUpperCase(), n]);
     tools.append(chips, ...(types.length > 1 ? [UI.multi({ label: 'File type', options: types, values: s.filter.types, onchange: async v => { s.filter.types = v; await reloadRows(); } }).el] : []),
       spacer(), searchBox(s.filter.q, async v => { s.filter.q = v; await reloadRows(); }));
+    const moments = s.view === 'moments' && p.stats.moments;
+    if (p.stats.moments) {
+      const views = segmented([['files', 'Files', 'Every move, one row each'],
+        ['moments', `Moments · ${p.stats.moments.toLocaleString()}`, 'Loose photos grouped by when they were taken: decide for a whole outing or trip day at once']], moments ? 'moments' : 'files',
+        async v => { if (v === s.view) return; s.view = v; if (v === 'moments') await fetchMoments(false); render(); });
+      if (moments) tools.replaceChildren(views, spacer(), el('span', 'muted', 'Make an event or send to the family folder per moment; Same as before repeats your last choice on the next one.'));
+      else tools.prepend(views);
+    }
     const notes = [...(p.notes || []), ...(p.stats.left ? [`${p.stats.left} other files stay where they are (not photos or videos).`] : [])];
     const head = el('div', 'tr th'), headBox = el('input', 'tick'); headBox.type = 'checkbox'; headBox.title = 'Tick or untick everything shown';
     headBox.onchange = () => bulk(headBox.checked);
     ['', 'Action', 'From', 'To', 'Why'].forEach(t => head.append(el('span', null, t))); head.prepend(headBox); head.classList.add('pics');
-    const body = el('div', 'tbody'); nearEnd(body, loadMore);
-    panel.append(tools, ...notes.map(n => el('div', 'note', n)), el('div', 'table').appendChild(head).parentNode);
-    panel.lastChild.append(body);
+    const body = el('div', 'tbody'); nearEnd(body, moments ? moreMoments : loadMore);
+    panel.append(tools, ...notes.map(n => el('div', 'note', n)), el('div', 'table').appendChild(moments ? body : head).parentNode);
+    if (!moments) panel.lastChild.append(body);
+    else if (!s.moments.length) body.append(el('div', 'empty', 'No dated loose photos to group.'));
     main.append(panel);
     const bar = el('div', 'bar'), info = el('span', 'grow'), apply = el('button', 'btn primary');
     const send = el('button', 'btn quiet', 'Send to a folder…'); send.type = 'button'; send.title = 'Send what is shown and ticked to a folder of your own, in place of where the sorter chose';
-    send.onclick = sendToFolder;
+    send.onclick = () => sendToFolder(); send.hidden = !!moments;
     apply.onclick = () => confirmApply(s.plan); bar.append(info, send, apply); main.append(bar);
-    sortUI = { chips, body, headBox, info, apply, tools, send };
-    sortIndex = new Map(); s.rows.forEach(addRow); paintSort();
+    sortUI = { chips, body, headBox, info, apply, tools, send, moments: !!moments, cards: new Map() };
+    sortIndex = new Map(); if (moments) s.moments.forEach(addMoment); else s.rows.forEach(addRow); paintSort();
   }
   function addRow(m) {
     const body = sortUI.body, key = m.group || 'm' + m.id;
@@ -933,6 +956,69 @@
     if (!sortIndex.has(key)) sortIndex.set(key, []);
     sortIndex.get(key).push({ m, row, box }); body.append(row);
   }
+  // ---- moments: one card per run of photos taken close together
+  const when = t => { const [d, h] = t.split(' '), [y, mo, da] = d.split('-').map(Number), [hh, mm] = h.split(':').map(Number); return new Date(y, mo - 1, da, hh, mm); };
+  const day = d => d.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+  const hm = d => d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  function momentTitle(c) {
+    const a = when(c.start), b = when(c.end);
+    if (c.start.slice(0, 10) !== c.end.slice(0, 10)) return `${day(a)} ${hm(a)} – ${day(b)} ${hm(b)}`;
+    return `${day(a)} · ${c.start === c.end ? hm(a) : hm(a) + '–' + hm(b)}`;
+  }
+  const stepLabel = st => (st.copy ? '+ copy in ' : '') + st.folder.split('/').pop();
+  function addMoment(c, replace) {
+    const s = state.sort, card = el('div', 'moment' + (c.selected ? '' : ' off')), box = el('input', 'tick'); box.type = 'checkbox';
+    box.checked = c.selected > 0; box.indeterminate = c.selected > 0 && c.selected < c.photos; box.setAttribute('aria-label', 'Include this moment');
+    box.onchange = () => momentTick(c, box.checked);
+    const main = el('div');
+    main.append(el('h3', null, `${momentTitle(c)} · ${c.photos.toLocaleString()} photo${c.photos === 1 ? '' : 's'}`),
+      el('div', 'muted', 'from ' + c.from.map(f => f === '_inbox' ? 'the inbox' : f).join(', ')));
+    c.to.forEach(([d, n]) => main.append(el('div', 'where', '→ ' + d + (c.to.length > 1 ? ` (${n})` : ''))));
+    c.also.forEach(([d, n]) => main.append(el('div', 'also', '+ copy in ' + d + (c.also.length > 1 || n < c.photos ? ` (${n})` : ''))));
+    const strip = el('div', 'strip');
+    c.sample.forEach(src => strip.append(thumb(src, () => openViewer([{ path: src, label: '' }], src.split('/').pop()), { w: 160 })));
+    if (c.photos > c.sample.length) strip.append(blank('+' + (c.photos - c.sample.length).toLocaleString()));
+    const acts = el('div', 'acts'), btn = (label, title, fn, cls = 'btn small quiet') => { const b = el('button', cls, label); b.type = 'button'; b.title = title; b.onclick = fn; acts.append(b); return b; };
+    btn('Make an event…', `Name a folder in ${c.event_in} for these photos`, () => sendToFolder({ moment: c, at: c.event_in.split('/'), name: true }));
+    btn('Family folder…', 'Send these to the family folder, or keep them here and copy them there too', () => sendToFolder({ moment: c, at: ['_family'] }));
+    if (s.last && s.last.card !== c.id) btn('Same as before: ' + s.last.steps.map(stepLabel).join(', '), 'Make the same choices as for the moment you last changed', () => repeatSteps(c));
+    if (c.custom) btn('Back to the sorter’s choice', 'Undo the folder choices for this moment', () => momentSave(c, '', false, false));
+    btn('Show files', 'See every move of this moment, one row each', async () => { s.filter.moment = c.id; s.view = 'files'; await fetchRows(false); render(); });
+    main.append(strip, acts); card.append(box, main);
+    const old = sortUI.cards.get(c.id);
+    if (replace && old) old.replaceWith(card); else sortUI.body.append(card);
+    sortUI.cards.set(c.id, card);
+  }
+  async function moreMoments() {
+    const s = state.sort; if (s.loading || s.moments.length >= s.mtotal) return;
+    s.loading = true; try { (await fetchMoments(true)).forEach(c => addMoment(c)); } finally { s.loading = false; }
+  }
+  async function redrawMoments(ids) {               // only the cards that changed, in place: nothing else moves
+    const s = state.sort; await refreshPlan(s);
+    for (const id of ids) {
+      const c = (await api(`/plans/${s.plan.id}/moments?` + qs({ id }))).moments[0]; if (!c) continue;
+      s.moments = s.moments.map(x => x.id === id ? c : x); addMoment(c, true);
+    }
+    s.moments.forEach(c => { if (!ids.includes(c.id)) addMoment(c, true); });   // the "same as before" button follows the last change
+    paintSort();
+  }
+  const momentFilter = c => ({ kind: '', pair: false, video: false, types: [], q: '', moment: c.id });
+  async function momentTick(c, on) {
+    const s = state.sort; updating(sortUI.info, sortUI.apply);
+    try { await api('/plans/' + s.plan.id, { method: 'PATCH', body: { filter: momentFilter(c), selected: on } }); await redrawMoments([c.id]); } catch (e) { fail(e); }
+  }
+  // Remembered so the next moment can get the same choices in one click: a trip's days, one after another.
+  async function momentSave(c, folder, copy, remember = true) {
+    const s = state.sort;
+    await api('/plans/' + s.plan.id, { method: 'PATCH', body: { filter: momentFilter(c), folder, copy } });
+    if (remember) s.last = s.last && s.last.card === c.id ? { card: c.id, steps: [...s.last.steps, { folder, copy }] } : { card: c.id, steps: [{ folder, copy }] };
+    else if (s.last && s.last.card === c.id) s.last = null;
+  }
+  async function repeatSteps(c) {
+    const s = state.sort, steps = s.last.steps;
+    try { for (const st of steps) await api('/plans/' + s.plan.id, { method: 'PATCH', body: { filter: momentFilter(c), folder: st.folder, copy: st.copy } });
+      s.last = { card: c.id, steps }; await redrawMoments([c.id]); } catch (e) { fail(e); await redrawMoments([c.id]); }
+  }
   const setRow = (r, on) => { r.m.selected = on; r.box.checked = on; r.row.classList.toggle('off', !on); };
   function paintSort() {
     const s = state.sort, p = s.plan, u = sortUI, f = s.filter; if (!u) return;
@@ -941,9 +1027,12 @@
       .concat(Object.entries(p.stats.kinds).sort((a, b) => b[1] - a[1]).map(([k, n]) => ({ label: KIND_LABEL[k] || k, n, on: f.kind === k && !f.pair && !f.video, set: { ...none, kind: k } })));
     if (p.videos) defs.push({ label: 'Videos', n: p.videos, on: f.video, set: { ...none, video: true }, hint: 'Videos filed on their own. A Live Photo’s clip is not one.' });
     if (p.stats.pairs) defs.push({ label: 'Live photos', n: p.stats.pairs, on: f.pair, set: { ...none, pair: true }, hint: 'A still and its clip, which move together' });
-    u.chips.replaceChildren(...defs.map(d => chip(d.label, d.n, d.on, async () => { Object.assign(f, d.on ? none : d.set); await reloadRows(); }, d.hint)));
+    if (f.moment) { const c = chip('One moment ✕', s.total, true, async () => { f.moment = ''; await reloadRows(); }, 'Showing one moment; click to show everything again'); u.chips.replaceChildren(c); }
+    else u.chips.replaceChildren(...defs.map(d => chip(d.label, d.n, d.on, async () => { Object.assign(f, d.on ? none : d.set); await reloadRows(); }, d.hint)));
+    if (f.moment) u.chips.append(...defs.map(d => chip(d.label, d.n, d.on, async () => { Object.assign(f, d.on ? none : d.set); await reloadRows(); }, d.hint)));
     u.headBox.checked = s.total > 0 && s.shown === s.total; u.headBox.indeterminate = s.shown > 0 && s.shown < s.total;
     u.info.innerHTML = `<b>${p.selected.toLocaleString()}</b> of ${p.moves.toLocaleString()} moves ticked <span class="muted">· ${s.total.toLocaleString()} shown, ${s.shown.toLocaleString()} of them ticked</span>`;
+    if (u.moments) u.info.innerHTML = `<b>${p.selected.toLocaleString()}</b> of ${p.moves.toLocaleString()} moves ticked <span class="muted">· ${s.mtotal.toLocaleString()} moments</span>`;
     u.apply.textContent = 'Apply ' + p.selected.toLocaleString() + ' moves'; u.apply.disabled = busy() || !p.selected; u.send.disabled = busy() || !s.shown;
   }
   async function reloadRows() {
@@ -967,20 +1056,20 @@
   }
   // What is shown and ticked goes to a folder of your own, in place of where the sorter chose. Only the
   // plan changes; the folder is made, and the files move, when you apply.
-  function sendToFolder() {
-    const s = state.sort, p = s.plan, n = s.shown, moves = `${n.toLocaleString()} move${n === 1 ? '' : 's'}`;
+  function sendToFolder({ moment = null, at: start = [], name: named = false } = {}) {
+    const s = state.sort, p = s.plan, n = moment ? moment.selected : s.shown, moves = moment ? `${n.toLocaleString()} photo${n === 1 ? '' : 's'}` : `${n.toLocaleString()} move${n === 1 ? '' : 's'}`;
     const FOLDER = '<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"><path d="M1.5 4.5v8a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1v-6a1 1 0 0 0-1-1H8L6.5 3.5h-4a1 1 0 0 0-1 1Z"/></svg>';
-    let at = [];                                   // where the browser is, as folder names from the media folder down
-    const made = new Set();                        // folders added here; they are made on the disk only when the plan is applied
-    dlg.replaceChildren(el('h2', null, `Send ${moves} to a folder`));
+    let at = [...start];                           // where the browser is, as folder names from the media folder down
+    const made = s.made || (s.made = new Set());   // folders added here; they are made on the disk only when the plan is applied
+    dlg.replaceChildren(el('h2', null, moment ? `Send ${moves} from ${momentTitle(moment)}` : `Send ${moves} to a folder`));
     const lead = el('p', 'muted', `The ${moves} shown and ticked go here, not where the sorter chose. Or keep them where the sorter chose and put a copy here too (the same file twice, stored once). _family is the family's shared folder; Immich does not see it. Nothing moves until you apply.`); lead.style.margin = '0 0 14px';
     const crumbs = el('div', 'crumbs'), list = el('div', 'flist'), err = el('div', 'note'); err.hidden = true; err.style.marginTop = '10px';
     const add = el('div', 'fnew'), name = el('input', 'field'), addBtn = el('button', 'btn small quiet', 'Add folder');
-    name.placeholder = 'New folder name'; name.setAttribute('aria-label', 'New folder name'); name.autocomplete = 'off'; name.spellcheck = false; addBtn.type = 'button'; add.append(name, addBtn);
+    name.placeholder = named ? 'Event name, e.g. Japan Trip' : 'New folder name'; name.setAttribute('aria-label', 'New folder name'); name.autocomplete = 'off'; name.spellcheck = false; addBtn.type = 'button'; add.append(name, addBtn);
     const row = el('div', 'row'); row.style.justifyContent = 'flex-end'; row.style.marginTop = '18px';
     const cancel = el('button', 'btn quiet', 'Cancel'), back = el('button', 'btn quiet', 'Back to the sorter’s choice'), go = el('button', 'btn primary');
     const both = el('button', 'btn quiet'); both.type = 'button'; both.title = 'Keep them where the sorter chose and put a copy in this folder as well';
-    back.title = 'Undo an earlier “Send to a folder” for what is shown and ticked'; back.hidden = !((p.stats.kinds || {}).folder || p.copies);
+    back.title = 'Undo an earlier “Send to a folder” for what is shown and ticked'; back.hidden = moment ? !moment.custom : !((p.stats.kinds || {}).folder || p.copies);
     const say = t => { err.textContent = t || ''; err.hidden = !t; };
     const show = async () => {
       const here = at.join('/'); say('');
@@ -1001,16 +1090,18 @@
       at = [...at, v]; made.add(at.join('/')); name.value = ''; show();
     };
     const save = async (folder, copy = false) => {
-      try { await api('/plans/' + p.id, { method: 'PATCH', body: { filter: s.filter, folder, copy } }); dlg.close(); await refreshPlan(s); await reloadRows(); }
-      catch (e) { say(e.message); }
+      try {
+        if (moment) { await momentSave(moment, folder, copy, !!folder); dlg.close(); await redrawMoments([moment.id]); return; }
+        await api('/plans/' + p.id, { method: 'PATCH', body: { filter: s.filter, folder, copy } }); dlg.close(); await refreshPlan(s); await reloadRows();
+      } catch (e) { say(e.message); }
     };
     addBtn.onclick = addFolder; name.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); addFolder(); } };
     cancel.onclick = () => dlg.close(); back.onclick = () => save(''); go.onclick = () => save(at.join('/')); both.onclick = () => save(at.join('/'), true);
-    row.append(cancel, back, both, go); dlg.append(lead, crumbs, list, add, err, row); dlg.showModal(); show();
+    row.append(cancel, back, both, go); dlg.append(lead, crumbs, list, add, err, row); dlg.showModal(); show(); if (named) name.focus();
   }
   async function afterTick() {
     const s = state.sort; await refreshPlan(s); const f = s.filter;
-    const page = await api(`/plans/${s.plan.id}/moves?` + new URLSearchParams({ kind: f.kind, pair: f.pair ? '1' : '', video: f.video ? '1' : '', types: f.types.join(','), q: f.q, limit: 1 }));
+    const page = await api(`/plans/${s.plan.id}/moves?` + new URLSearchParams({ kind: f.kind, pair: f.pair ? '1' : '', video: f.video ? '1' : '', types: f.types.join(','), q: f.q, moment: f.moment || '', limit: 1 }));
     s.total = page.total; s.shown = page.selected; paintSort();
   }
 
