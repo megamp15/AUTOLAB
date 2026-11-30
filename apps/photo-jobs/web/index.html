@@ -159,6 +159,9 @@
   .tr.immich { grid-template-columns:28px 72px minmax(0,1fr) minmax(0,1.7fr) 90px 160px; }
   .tr:hover:not(.th) { background:var(--soft); }
   .tr.off { opacity:.42; }
+  /* the Inbox starts with nothing ticked: unticked looks normal, ticked stands out */
+  .picking .tr.off, .picking .moment.off { opacity:1; }
+  .picking .tr:not(.off):not(.th), .picking .moment:not(.off) { background:var(--soft); box-shadow:inset 2px 0 0 var(--ok); }
   .tr.inert .tick { opacity:.3; cursor:default; }
   .album-row { display:grid; grid-template-columns:28px 72px minmax(150px,1.3fr) minmax(160px,1fr) 150px 160px; gap:8px 14px; padding:10px 12px; border-bottom:1px solid var(--soft); align-items:center; }
   .album-row:not(.album-head):hover { background:var(--soft); }
@@ -572,7 +575,7 @@
     else if (j.kind === 'set-date') { Object.assign(state.nodate, { done: j.result.run, failed: j.result.failed || [], files: null }); state.nodate.checked.clear(); }
     else if (j.kind === 'apply') {
       const side = [state.sort, state.dupes, state.immich].find(x => x.plan && x.plan.id === j.plan) || state.sort;
-      const load = side === state.dupes ? loadDupes : side === state.immich ? loadImmich : null;
+      const load = side === state.dupes ? loadDupes : side === state.immich ? loadImmich : reopenSort;
       side.plan = null; side.rows = []; side.groups = [];
       // What the run did not deal with is still open: the scan stays, with the handled files gone.
       try { const open = (await api('/plans')).plans.find(x => x.id === j.plan && !x.applied); if (open && load) await load(j.plan, true); } catch (e) { /* the next scan starts fresh */ }
@@ -660,6 +663,15 @@
     if (resumed && savedUI.sort) { const f = savedUI.sort; s.filter = { kind: (s.plan.stats.kinds || {})[f.kind] ? f.kind : '', pair: !!f.pair && !!s.plan.stats.pairs, video: !f.pair && !!f.video && !!s.plan.videos, types: (f.types || []).filter(t => (s.plan.types || {})[t]), q: f.q || '', moment: '' }; }
     await fetchRows(false); if (s.view === 'moments') await fetchMoments(false);
   }
+  // After an apply the scan carries on where you were: same view, same filter, the moved files gone.
+  async function reopenSort(id) {
+    const s = state.sort; s.plan = await api('/plans/' + id);
+    if (!s.plan.stats.moments) { s.view = 'files'; s.filter.moment = ''; }
+    await fetchRows(false);
+    if (f0(s)) { s.filter.moment = ''; await fetchRows(false); }
+    if (s.view === 'moments') await fetchMoments(false);
+  }
+  const f0 = s => s.filter.moment && !s.total;      // the moment you were looking at is all done
   async function fetchRows(append) {
     const s = state.sort, f = s.filter;
     const q = new URLSearchParams({ kind: f.kind, pair: f.pair ? '1' : '', video: f.video ? '1' : '', types: f.types.join(','), q: f.q, moment: f.moment || '', offset: append ? s.rows.length : 0, limit: 200 });
@@ -911,7 +923,7 @@
     const done = doneBanner(s); if (done) { done.style.marginTop = '12px'; main.append(done); }
     if (!s.plan) { const r = restoring('sort', s); if (r) main.append(r); else if (!busy() && !done) main.append(el('div', 'empty', 'Scan the inbox to see exactly what would move.')); return; }
     fit(true);
-    const p = s.plan, panel = el('div', 'panel table-panel');
+    const p = s.plan, panel = el('div', 'panel table-panel picking');
     const tools = el('div', 'toolbar'), chips = el('div', 'chips');
     const types = Object.entries(p.types || {}).sort((a, b) => b[1] - a[1]).map(([t, n]) => [t, t.toUpperCase(), n]);
     tools.append(chips, ...(types.length > 1 ? [UI.multi({ label: 'File type', options: types, values: s.filter.types, onchange: async v => { s.filter.types = v; await reloadRows(); } }).el] : []),
@@ -936,8 +948,11 @@
     const bar = el('div', 'bar'), info = el('span', 'grow'), apply = el('button', 'btn primary');
     const send = el('button', 'btn quiet', 'Send to a folder…'); send.type = 'button'; send.title = 'Send what is shown and ticked to a folder of your own, in place of where the sorter chose';
     send.onclick = () => sendToFolder(); send.hidden = !!moments;
-    apply.onclick = () => confirmApply(s.plan); bar.append(info, send, apply); main.append(bar);
-    sortUI = { chips, body, headBox, info, apply, tools, send, moments: !!moments, cards: new Map() };
+    const bin = el('button', 'btn quiet', 'Move to _trash'); bin.type = 'button'; bin.title = 'Move what is ticked here to _trash now, under the path it had; Undo is in History';
+    const only = (extra = {}) => moments ? (extra.trash ? { n: s.plan.selected, ...extra } : null) : { n: s.shown, filter: s.filter, ...extra };
+    bin.onclick = () => confirmApply(s.plan, only({ trash: true }));
+    apply.onclick = () => confirmApply(s.plan, only()); bar.append(info, send, bin, apply); main.append(bar);
+    sortUI = { chips, body, headBox, info, apply, tools, send, bin, moments: !!moments, cards: new Map() };
     sortIndex = new Map(); if (moments) s.moments.forEach(addMoment); else s.rows.forEach(addRow); paintSort();
   }
   function addRow(m) {
@@ -1031,9 +1046,11 @@
     else u.chips.replaceChildren(...defs.map(d => chip(d.label, d.n, d.on, async () => { Object.assign(f, d.on ? none : d.set); await reloadRows(); }, d.hint)));
     if (f.moment) u.chips.append(...defs.map(d => chip(d.label, d.n, d.on, async () => { Object.assign(f, d.on ? none : d.set); await reloadRows(); }, d.hint)));
     u.headBox.checked = s.total > 0 && s.shown === s.total; u.headBox.indeterminate = s.shown > 0 && s.shown < s.total;
-    u.info.innerHTML = `<b>${p.selected.toLocaleString()}</b> of ${p.moves.toLocaleString()} moves ticked <span class="muted">· ${s.total.toLocaleString()} shown, ${s.shown.toLocaleString()} of them ticked</span>`;
+    u.info.innerHTML = `<b>${s.shown.toLocaleString()}</b> of ${s.total.toLocaleString()} shown ticked` + (p.selected > s.shown ? ` <span class="muted">· ${(p.selected - s.shown).toLocaleString()} more ticked outside this filter, not applied</span>` : '');
     if (u.moments) u.info.innerHTML = `<b>${p.selected.toLocaleString()}</b> of ${p.moves.toLocaleString()} moves ticked <span class="muted">· ${s.mtotal.toLocaleString()} moments</span>`;
-    u.apply.textContent = 'Apply ' + p.selected.toLocaleString() + ' moves'; u.apply.disabled = busy() || !p.selected; u.send.disabled = busy() || !s.shown;
+    const n = u.moments ? p.selected : s.shown;     // in Files, only what the filter shows is applied
+    u.apply.textContent = 'Apply ' + n.toLocaleString() + (n === 1 ? ' move' : ' moves'); u.apply.disabled = busy() || !n; u.send.disabled = busy() || !s.shown;
+    u.bin.textContent = n ? `Move ${n.toLocaleString()} to _trash` : 'Move to _trash'; u.bin.disabled = busy() || !n;
   }
   async function reloadRows() {
     const s = state.sort; await fetchRows(false);
@@ -1641,16 +1658,17 @@
 
   // ---- doing things ------------------------------------------------------------------------------
   const dlg = $('#confirm');
-  function confirmApply(plan) {
-    const del = plan.kind === 'immich' && plan.mode === 'delete', trash = plan.kind === 'duplicates' && ['trash', 'delete'].includes(plan.mode), n = plan.kind === 'duplicates' ? plan.preview.moves : plan.selected;
+  function confirmApply(plan, only = null) {
+    const del = plan.kind === 'immich' && plan.mode === 'delete', trash = (only && only.trash) || plan.kind === 'duplicates' && ['trash', 'delete'].includes(plan.mode), n = only ? only.n : plan.kind === 'duplicates' ? plan.preview.moves : plan.selected;
     dlg.replaceChildren();
-    dlg.append(el('h2', del ? 'status-bad' : null, del ? `Delete ${n.toLocaleString()} files for good?` : trash ? `Move ${n.toLocaleString()} copies to _trash?` : `Apply ${n.toLocaleString()} moves?`));
+    dlg.append(el('h2', del ? 'status-bad' : null, del ? `Delete ${n.toLocaleString()} files for good?` : trash ? `Move ${n.toLocaleString()} ${only && only.trash ? 'files' : 'copies'} to _trash?` : `Apply ${n.toLocaleString()} moves?`));
     const facts = del
       ? ['These files are removed from the disk. There is no undo and no trash.', 'Each one is checked to still be the exact file Immich trashed.',
          'A file that fails its check is skipped, not deleted.', 'The deletion is recorded in History.']
+      : only && only.trash ? [`The ${only.filter ? 'moves shown and ticked' : 'ticked moves'} go to _trash now, under the path they had, instead of where the sorter chose.`, 'Nothing is deleted. Look through _trash and empty it yourself, or Undo in History.', 'The rest of the scan stays open to carry on with.']
       : trash ? ['Each copy is moved to _trash, under the folder it came from.', 'Each is checked to still be identical to the copy you keep, just before it moves; if not, it stays.',
                  'Nothing is deleted. Look through _trash and empty it yourself, or Undo in History.']
-      : ['Only the moves you left ticked are made.', 'Each move is skipped if its file has changed since the scan.', 'Nothing is overwritten or deleted. Undo is in History.'];
+      : [only ? 'Only the moves shown and ticked are made.' : 'Only the moves you ticked are made.', 'The rest of the scan stays open to carry on with.', 'Each move is skipped if its file has changed since the scan.', 'Nothing is overwritten or deleted. Undo is in History.'];
     if (state.status && state.status.immich) facts.push('Immich is asked to rescan the library afterwards, so it notices what changed.');
     const ul = el('ul'); facts.forEach(t => ul.append(el('li', null, t)));
     dlg.append(ul);
@@ -1661,7 +1679,7 @@
       typed = el('input', 'search'); typed.placeholder = 'Type DELETE to confirm'; typed.style.cssText = 'width:100%;margin-bottom:14px'; go.disabled = true;
       typed.oninput = () => { go.disabled = typed.value !== 'DELETE'; }; dlg.append(typed);
     }
-    go.onclick = async () => { dlg.close(); try { watchJob((await api(`/plans/${plan.id}/apply`, { method: 'POST', body: del ? { confirm: 'DELETE' } : {} })).job); render(); } catch (e) { fail(e); } };
+    go.onclick = async () => { dlg.close(); try { watchJob((await api(`/plans/${plan.id}/apply`, { method: 'POST', body: del ? { confirm: 'DELETE' } : only ? { filter: only.filter, trash: !!only.trash } : {} })).job); render(); } catch (e) { fail(e); } };
     row.append(cancel, go); dlg.append(row); dlg.showModal(); if (typed) typed.focus();
   }
   // A row that opens something: it says so with the pointer, the hover and the keyboard.
