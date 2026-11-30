@@ -320,7 +320,7 @@
 
   const TABS = ['inbox', 'duplicates', 'nodate', 'meta', 'albums', 'immich', 'history'];
   const state = { tab: location.hash.slice(1) || 'inbox', status: null, job: null, dark: true, runs: [], immichInfo: null, activity: [], loading: {},
-                  sort: { plan: null, rows: [], total: 0, shown: 0, filter: { kind: '', pair: false, video: false, types: [], q: '', moment: '' }, done: null, view: 'files', moments: [], mtotal: 0, last: null },
+                  sort: { plan: null, rows: [], total: 0, shown: 0, filter: { kind: '', pair: false, video: false, types: [], q: '', moment: '', ticked: false }, done: null, view: 'files', moments: [], mtotal: 0, last: null },
                   dupes: { plan: null, groups: [], total: 0, q: '', scope: '', done: null },
                   nodate: { files: null, checked: new Set(), q: '', date: '', time: '12:00', done: null, failed: [], view: 'tiles', filter: 'all' },
                   meta: { q: '', folder: '', kind: '', files: null, total: 0, folders: [], info: {}, checked: new Set(), ref: null, done: null, failed: [],
@@ -672,9 +672,9 @@
   }
   async function loadSort(id, resumed) {
     const s = state.sort;
-    s.plan = await api('/plans/' + id); s.done = null; s.filter = { kind: '', pair: false, video: false, types: [], q: '', moment: '' }; s.moments = []; s.last = null;
+    s.plan = await api('/plans/' + id); s.done = null; s.filter = { kind: '', pair: false, video: false, types: [], q: '', moment: '', ticked: false }; s.moments = []; s.last = null;
     if (!s.plan.stats.moments) s.view = 'files';
-    if (resumed && savedUI.sort) { const f = savedUI.sort; s.filter = { kind: (s.plan.stats.kinds || {})[f.kind] ? f.kind : '', pair: !!f.pair && !!s.plan.stats.pairs, video: !f.pair && !!f.video && !!s.plan.videos, types: (f.types || []).filter(t => (s.plan.types || {})[t]), q: f.q || '', moment: '' }; }
+    if (resumed && savedUI.sort) { const f = savedUI.sort; s.filter = { kind: (s.plan.stats.kinds || {})[f.kind] ? f.kind : '', pair: !!f.pair && !!s.plan.stats.pairs, video: !f.pair && !!f.video && !!s.plan.videos, types: (f.types || []).filter(t => (s.plan.types || {})[t]), q: f.q || '', moment: '', ticked: false }; }
     await fetchRows(false); if (s.view === 'moments') await fetchMoments(false);
   }
   // After an apply the scan carries on where you were: same view, same filter, the moved files gone.
@@ -963,11 +963,14 @@
     const bar = el('div', 'bar'), info = el('span', 'grow'), apply = el('button', 'btn primary');
     const send = el('button', 'btn quiet', 'Send to a folder…'); send.type = 'button'; send.title = 'Send what is shown and ticked to a folder of your own, in place of where the sorter chose';
     send.onclick = () => sendToFolder(); send.hidden = !!moments;
+    const clear = el('button', 'btn quiet', 'Untick all'); clear.type = 'button'; clear.title = 'Untick everything, shown or not';
+    clear.onclick = async () => { updating(info, apply);
+      try { await api('/plans/' + s.plan.id, { method: 'PATCH', body: { all: false } }); if (moments) await redrawMoments(s.moments.map(c => c.id)); else { if (s.filter.ticked) { await refreshPlan(s); await reloadRows(); } else { sortIndex.forEach(list => list.forEach(r => setRow(r, false))); await afterTick(); } } } catch (e) { fail(e); } };
     const bin = el('button', 'btn quiet', 'Move to _trash'); bin.type = 'button'; bin.title = 'Move what is ticked here to _trash now, under the path it had; Undo is in History';
     const only = (extra = {}) => moments ? (extra.trash ? { n: s.plan.selected, ...extra } : null) : { n: s.shown, filter: s.filter, ...extra };
     bin.onclick = () => confirmApply(s.plan, only({ trash: true }));
-    apply.onclick = () => confirmApply(s.plan, only()); bar.append(info, send, bin, apply); main.append(bar);
-    sortUI = { chips, body, headBox, info, apply, tools, send, bin, moments: !!moments, cards: new Map() };
+    apply.onclick = () => confirmApply(s.plan, only()); bar.append(info, clear, send, bin, apply); main.append(bar);
+    sortUI = { chips, body, headBox, info, apply, tools, send, bin, clear, moments: !!moments, cards: new Map() };
     sortIndex = new Map(); if (moments) s.moments.forEach(addMoment); else s.rows.forEach(addRow); paintSort();
   }
   function addRow(m) {
@@ -1069,14 +1072,17 @@
       .concat(Object.entries(p.stats.kinds).sort((a, b) => b[1] - a[1]).map(([k, n]) => ({ label: KIND_LABEL[k] || k, n, on: f.kind === k && !f.pair && !f.video, set: { ...none, kind: k } })));
     if (p.videos) defs.push({ label: 'Videos', n: p.videos, on: f.video, set: { ...none, video: true }, hint: 'Videos filed on their own. A Live Photo’s clip is not one.' });
     if (p.stats.pairs) defs.push({ label: 'Live photos', n: p.stats.pairs, on: f.pair, set: { ...none, pair: true }, hint: 'A still and its clip, which move together' });
+    const tickedChip = chip('Ticked', p.selected, f.ticked, async () => { f.ticked = !f.ticked; await reloadRows(); }, 'Show only what you have ticked, to check it or untick something');
     if (f.moment) { const c = chip('One moment ✕', s.total, true, async () => { f.moment = ''; await reloadRows(); }, 'Showing one moment; click to show everything again'); u.chips.replaceChildren(c); }
     else u.chips.replaceChildren(...defs.map(d => chip(d.label, d.n, d.on, async () => { Object.assign(f, d.on ? none : d.set); await reloadRows(); }, d.hint)));
     if (f.moment) u.chips.append(...defs.map(d => chip(d.label, d.n, d.on, async () => { Object.assign(f, d.on ? none : d.set); await reloadRows(); }, d.hint)));
+    u.chips.prepend(tickedChip);
     u.headBox.checked = s.total > 0 && s.shown === s.total; u.headBox.indeterminate = s.shown > 0 && s.shown < s.total;
     u.info.innerHTML = `<b>${s.shown.toLocaleString()}</b> of ${s.total.toLocaleString()} shown ticked` + (p.selected > s.shown ? ` <span class="muted">· ${(p.selected - s.shown).toLocaleString()} more ticked outside this filter, not applied</span>` : '');
     if (u.moments) u.info.innerHTML = `<b>${p.selected.toLocaleString()}</b> of ${p.moves.toLocaleString()} moves ticked <span class="muted">· ${s.mtotal.toLocaleString()} moments</span>`;
     const n = u.moments ? p.selected : s.shown;     // in Files, only what the filter shows is applied
     u.apply.textContent = 'Apply ' + n.toLocaleString() + (n === 1 ? ' move' : ' moves'); u.apply.disabled = blocked() || !n; u.send.disabled = blocked() || !s.shown;
+    u.clear.hidden = !p.selected;
     u.bin.textContent = n ? `Move ${n.toLocaleString()} to _trash` : 'Move to _trash'; u.bin.disabled = blocked() || !n;
   }
   async function reloadRows() {
@@ -1143,7 +1149,7 @@
     cancel.onclick = () => dlg.close(); back.onclick = () => save(''); go.onclick = () => save(at.join('/')); both.onclick = () => save(at.join('/'), true);
     row.append(cancel, back, both, go); dlg.append(lead, crumbs, list, add, err, row); dlg.showModal(); show(); if (named) name.focus();
   }
-  const rowQuery = (offset, limit) => { const f = state.sort.filter; return new URLSearchParams({ kind: f.kind, pair: f.pair ? '1' : '', video: f.video ? '1' : '', types: f.types.join(','), q: f.q, moment: f.moment || '', offset, limit }); };
+  const rowQuery = (offset, limit) => { const f = state.sort.filter; return new URLSearchParams({ kind: f.kind, pair: f.pair ? '1' : '', video: f.video ? '1' : '', types: f.types.join(','), q: f.q, moment: f.moment || '', ticked: f.ticked ? '1' : '', offset, limit }); };
   async function afterTick() {
     const s = state.sort; await refreshPlan(s);
     const page = await api(`/plans/${s.plan.id}/moves?` + rowQuery(0, 1));

@@ -2428,6 +2428,18 @@ class Api(Library):
         _, cards = self.call('GET', f'/api/plans/{plan_id}/moments')
         self.assertEqual([c['selected'] for c in cards['moments']], [1, 1, 0])
 
+    def test_the_ticked_filter_shows_only_what_is_ticked_and_unticking_it_clears_them(self):
+        self.put('_inbox/loose/IMG_1.JPG', 'a', '2025-06')
+        self.put('_inbox/loose/IMG_2.JPG', 'b', '2025-07')
+        self.sync_dates()
+        self.call('POST', '/api/plans', {'kind': 'sort'})
+        plan_id = self.wait()['result']['plan']
+        self.call('PATCH', f'/api/plans/{plan_id}', {'groups': ['m1'], 'selected': True})
+        _, page = self.call('GET', f'/api/plans/{plan_id}/moves', query={'ticked': ['1']})
+        self.assertEqual([m['src'] for m in page['moves']], ['_inbox/loose/IMG_2.JPG'])
+        self.call('PATCH', f'/api/plans/{plan_id}', {'filter': {'ticked': True}, 'selected': False})
+        self.assertEqual(self.call('GET', f'/api/plans/{plan_id}')[1]['selected'], 0)
+
     def test_a_move_that_fails_comes_back_unticked(self):
         self.put('_inbox/loose/IMG_1.JPG', 'a', '2025-06')
         self.put('_inbox/loose/IMG_2.JPG', 'b', '2025-07')
