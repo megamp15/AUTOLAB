@@ -515,10 +515,10 @@ def moment_cards(plan, library='library'):
     """One card per moment, in time order: when, how many photos, where they came from, where they
     are going now (choices already made included) and a few to look at."""
     off_groups, off_kinds = set(plan.get('excluded', [])), set(plan.get('excluded_kinds', []))
-    cards = {}
+    cards, pending = {}, set(plan.get('pending', ()))
     for m in plan['moves']:
         k = m.get('moment')
-        if not k:
+        if not k or m['id'] in pending:
             continue
         c = cards.setdefault(k, {'id': k, 'start': m['t'], 'end': m['t'], 'units': set(), 'on': set(),
                                  'files': 0, 'from': collections.Counter(), 'to': collections.Counter(),
@@ -1008,7 +1008,8 @@ def selected_moves(plan, cfg=None, moves=None):
         moves = (duplicate_moves(cfg, plan)[0] if plan['kind'] == 'duplicates'
                  else immich_moves(cfg, plan) if plan['kind'] == 'immich' else plan['moves'])
     off_groups, off_kinds = set(plan.get('excluded', [])), set(plan.get('excluded_kinds', []))
-    return [m for m in moves if (m.get('group') or f'm{m["id"]}') not in off_groups and m['kind'] not in off_kinds]
+    pending = set(plan.get('pending', ()))       # already queued to apply
+    return [m for m in moves if (m.get('group') or f'm{m["id"]}') not in off_groups and m['kind'] not in off_kinds and m.get('id') not in pending]
 
 
 def file_type(rel):

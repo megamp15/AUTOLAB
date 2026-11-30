@@ -3,6 +3,7 @@
 State lives in <state>/plans/<id>.json and <state>/runs/<id>.json, so a restart loses nothing.
 A job is something slow (scanning, applying, undoing); it reports progress the page polls for.
 """
+import collections
 import json
 import os
 import threading
@@ -29,6 +30,9 @@ class Jobs:
     def __init__(self, cfg, immich=None):
         self.cfg, self.immich = cfg, immich
         self.lock = threading.Lock()
+        self.edit = threading.RLock()  # one change to a plan at a time: the page's, or an apply finishing
+        self.queue = collections.deque()   # Inbox applies waiting their turn, run by one apply job
+        self.draining = False
         self.job = None            # the current or most recent job
         self.cache = {}            # plan id -> plan
         for d in ('plans', 'runs', 'jobs'):
@@ -84,7 +88,9 @@ class Jobs:
     # -- plans
     def plan(self, id_):
         if id_ not in self.cache:
-            self.cache[id_] = self._load('plans', id_)
+            plan = self._load('plans', id_)
+            plan.pop('pending', None)      # a queue does not outlive the service: those moves are open again
+            self.cache[id_] = plan
         return self.cache[id_]
 
     def save_plan(self, plan):
@@ -107,7 +113,8 @@ class Jobs:
 
     def summary(self, plan):
         out = {k: v for k, v in plan.items() if k not in ('moves', 'groups', 'left', 'items')}
-        out['moves'] = len(plan['moves']) if plan['kind'] == 'sort' else None
+        out['moves'] = len(plan['moves']) - len(plan.get('pending', ())) if plan['kind'] == 'sort' else None
+        out['pending'] = len(plan.get('pending', ()))
         out['copies'] = sum(1 for m in plan['moves'] if m.get('also')) if plan['kind'] == 'sort' else None
         out['groups'] = len(plan['groups']) if plan['kind'] == 'duplicates' else None
         out['items'] = len(plan['items']) if plan['kind'] == 'immich' else None
@@ -270,38 +277,124 @@ class Jobs:
 
     def start_apply(self, plan_id, only=None, trash=False):
         """Apply what is ticked; with `only` (ids of the moves shown), what is ticked and shown.
-        With trash, those files go to _trash (under the path they had) instead of where the plan says."""
+        With trash, those files go to _trash (under the path they had) instead of where the plan says.
+        Inbox applies queue: while one runs you keep choosing, and the next waits its turn."""
         plan = self.plan(plan_id)
         if plan.get('applied'):
             raise ValueError('this plan was already applied; make a new one')
+        if plan['kind'] != 'sort':
+            if trash:
+                raise ValueError('only Inbox moves can be sent to _trash this way')
+            return self._start_apply_once(plan)
+        with self.edit:
+            pending = set(plan.get('pending', []))
+            moves = [m for m in core.selected_moves(plan, self.cfg) if m['id'] not in pending and (only is None or m['id'] in only)]
+            if not moves:
+                raise ValueError('nothing ticked to apply')
+            if trash:
+                taken, binned = set(), []
+                for m in moves:
+                    dst = core.trash_dst(self.cfg, m['src'], taken)
+                    taken.add(self.cfg.abs(dst).lower())
+                    binned.append({'id': m['id'], 'src': m['src'], 'dst': dst, 'kind': 'trash', 'why': 'sent to _trash', 'group': m.get('group')})
+                moves = binned
+            plan['pending'] = sorted(pending | {m['id'] for m in moves})     # out of the list now, back if they fail
+            self.save_plan(plan)
+        batch = {'plan': plan_id, 'moves': moves, 'kind': 'trash' if trash else 'sort'}
+        for _ in range(100):
+            with self.lock:
+                if self.draining:              # the running apply picks it up
+                    self.queue.append(batch)
+                    return {**dict(self.job), 'queued': len(self.queue)}
+                running = self.job and self.job['state'] == 'running'
+                if not running:
+                    self.queue.append(batch)
+                    self.draining = True
+                    break
+            if self.job.get('kind') != 'apply':
+                self._unpend(plan, moves)
+                raise Busy(self.job['kind'])
+            time.sleep(0.05)                   # an apply that just emptied its queue is finishing
+        else:
+            self._unpend(plan, moves)
+            raise Busy('apply')
+        try:
+            return self.start('apply', self._drain, plan=plan_id)
+        except Busy:
+            with self.lock:
+                self.draining = False
+                self.queue.clear()
+            self._unpend(plan, moves)
+            raise
+
+    def _unpend(self, plan, moves):
+        with self.edit:
+            ids = {m['id'] for m in moves}
+            plan['pending'] = [i for i in plan.get('pending', []) if i not in ids]
+            self.save_plan(plan)
+
+    def _drain(self, progress):
+        """Run the queued Inbox applies one after another, each its own run in History."""
+        done, runs, failed, touched = 0, [], 0, False
+        while True:
+            with self.lock:
+                if not self.queue:
+                    self.draining = False
+                    break
+                batch = self.queue.popleft()
+                waiting = sum(len(b['moves']) for b in self.queue)
+            plan, run_id = self.plan(batch['plan']), uuid.uuid4().hex[:12]
+            base = done
+            step = lambda i, total, msg=None: progress(base + i, base + total + sum(len(b['moves']) for b in list(self.queue)), msg)
+            progress(done, done + len(batch['moves']) + waiting, 'moving')
+            record = lambda run: self._save('runs', {'id': run_id, 'plan': plan['id'], 'kind': batch['kind'], **run})
+            try:
+                run = core.apply_moves(self.cfg, batch['moves'], step, record)
+            except Exception:
+                self._unpend(plan, batch['moves'])
+                raise
+            done += len(batch['moves'])
+            touched = touched or self._touched_library(run)
+            self._forget(core.handled_by(run), except_plan=plan['id'])
+            with self.edit:
+                ids = {m['id'] for m in batch['moves']}
+                plan['pending'] = [i for i in plan.get('pending', []) if i not in ids]
+                left = core.carry_forward(plan, run)
+                back = {m.get('group') or f'm{m["id"]}' for m in plan['moves'] if m['id'] in ids}
+                plan['excluded'] = sorted(set(plan.get('excluded', [])) | back)   # what failed comes back unticked
+                failed += sum(1 for m in plan['moves'] if m['id'] in ids)
+                if left or plan.get('pending'):
+                    plan['runs'] = [*plan.get('runs', []), run_id]
+                else:
+                    plan['applied'] = run_id
+                self.save_plan(plan)
+            runs.append(run_id)
+        result = {'run': runs[-1] if runs else None, 'runs': runs, 'failed': failed}
+        if runs and touched:
+            last = self.run(runs[-1])
+            scan = self._rescan({'moves': [{'status': 'moved', 'src': self.cfg.library, 'dst': self.cfg.library}]})
+            if scan:
+                last['immich_scan'] = result['immich_scan'] = scan
+                self._save('runs', last)
+        return result
+
+    def _start_apply_once(self, plan):
+        plan_id = plan['id']
         moves = core.selected_moves(plan, self.cfg)
-        if only is not None:
-            moves = [m for m in moves if m['id'] in only]
         if not moves:
             raise ValueError('nothing ticked to apply')
-        if trash:
-            if plan['kind'] != 'sort':
-                raise ValueError('only Inbox moves can be sent to _trash this way')
-            taken, binned = set(), []
-            for m in moves:
-                dst = core.trash_dst(self.cfg, m['src'], taken)
-                taken.add(self.cfg.abs(dst).lower())
-                binned.append({'id': m['id'], 'src': m['src'], 'dst': dst, 'kind': 'trash', 'why': 'sent to _trash', 'group': m.get('group')})
-            moves = binned
 
         def work(progress):
             run_id = uuid.uuid4().hex[:12]
 
-            kind = 'trash' if trash else plan['kind']
-
             def record(run):
-                self._save('runs', {'id': run_id, 'plan': plan_id, 'kind': kind, **run})
+                self._save('runs', {'id': run_id, 'plan': plan_id, 'kind': plan['kind'], **run})
 
             run = core.apply_moves(self.cfg, moves, progress, record)
             scan = self._rescan(run)
             if scan:
                 run['immich_scan'] = scan
-                self._save('runs', {'id': run_id, 'plan': plan_id, 'kind': kind, **run})
+                self._save('runs', {'id': run_id, 'plan': plan_id, 'kind': plan['kind'], **run})
             self._forget(core.handled_by(run), except_plan=plan_id)     # the other scans see the folder as it was
             if core.carry_forward(plan, run):
                 plan['runs'] = [*plan.get('runs', []), run_id]     # still open: what was left is there to carry on with

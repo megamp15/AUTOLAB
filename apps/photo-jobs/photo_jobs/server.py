@@ -43,7 +43,8 @@ def is_video_move(move):
 def matching(plan, cfg, kind='', pair=False, text='', dup=None, video=False, types=(), moment=''):
     """The plan's moves that pass a filter: a kind, Live Photos only, videos only, some file types,
     one moment, and/or text in a path or reason."""
-    moves = (dup or (lambda p: core.duplicate_moves(cfg, p)))(plan)[0] if plan['kind'] == 'duplicates' else plan['moves']
+    pending = set(plan.get('pending', ()))       # queued to apply: gone from the list already
+    moves = (dup or (lambda p: core.duplicate_moves(cfg, p)))(plan)[0] if plan['kind'] == 'duplicates' else [m for m in plan['moves'] if m['id'] not in pending]
     text, types = text.lower(), {t.lower() for t in types if t}
     return [m for m in moves if (not kind or m['kind'] == kind)
             and (not types or core.file_type(m['src']) in types)
@@ -122,6 +123,12 @@ class App:
 
     # Each route returns (status, document).
     def route(self, method, path, query, body):
+        if method == 'PATCH':          # a change to a plan waits for an apply that is just finishing with it
+            with self.jobs.edit:
+                return self._route(method, path, query, body)
+        return self._route(method, path, query, body)
+
+    def _route(self, method, path, query, body):
         j, cfg = self.jobs, self.cfg
         if method == 'GET' and path == '/api/status':
             return 200, {'root': cfg.root, 'library': cfg.library, 'inbox': inbox_counts(cfg), 'job': j.status(),
@@ -266,12 +273,16 @@ class App:
             plan = j.plan(m.group(1))
             if plan.get('applied'):
                 return 409, {'error': 'already applied'}
-            if j.job and j.job['state'] == 'running' and j.job.get('plan') == plan['id']:
+            if j.job and j.job['state'] == 'running' and j.job.get('plan') == plan['id'] and j.job['kind'].startswith('plan-'):
                 return 409, {'error': 'this scan is still running; choices open when it finishes'}
             excluded = set(plan.get('excluded', []))
             kinds = set(plan.get('excluded_kinds', []))
             for key in body.get('groups', []):
                 (excluded.discard if body.get('selected') else excluded.add)(key)
+            if body.get('moments') and plan['kind'] == 'sort':    # whole moments, a shift-click range of them
+                want = set(body['moments'])
+                for key in {group_key(x) for x in plan['moves'] if x.get('moment') in want}:
+                    (excluded.discard if body.get('selected') else excluded.add)(key)
             if 'filter' in body:   # everything that passes the filter, not only what the page has loaded
                 f = body['filter']
                 if 'folder' in body:   # what is shown and ticked goes to a folder of the user's own, or back
