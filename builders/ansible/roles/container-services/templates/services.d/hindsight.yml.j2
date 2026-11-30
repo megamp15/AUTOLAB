@@ -25,6 +25,16 @@
       HINDSIGHT_ENABLE_CP: "true"
       HINDSIGHT_API_TENANT_EXTENSION: "hindsight_api.extensions.builtin.tenant:ApiKeyTenantExtension"
       HINDSIGHT_API_WORKER_ID: "jwst"
+      # Background jobs at once, and threads for the local models. Upstream's
+      # defaults (10 jobs, 4 reranker threads) suit a big box: here a burst
+      # of mental-model refreshes, each running the reranker, went past
+      # mem_limit in seconds and the kernel killed it every 40s, for hours.
+      # Three jobs, one reserved for consolidation, and one reranker thread
+      # stay under it. Slower to catch up, never down.
+      HINDSIGHT_API_WORKER_MAX_SLOTS: "3"
+      HINDSIGHT_API_WORKER_CONSOLIDATION_RESERVED_SLOTS: "1"
+      HINDSIGHT_API_RERANKER_LOCAL_MAX_CONCURRENT: "1"
+      HINDSIGHT_API_EMBEDDINGS_LOCAL_MAX_CONCURRENT: "2"
     volumes:
       - hindsight-data:/home/hindsight/.pg0
     mem_limit: {{ autolab_services_memory.hindsight }}

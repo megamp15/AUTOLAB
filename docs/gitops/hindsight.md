@@ -51,6 +51,10 @@ Paradigm Prints is a separate business and gets its own stack. It never writes h
 - **Never an Anthropic credential.** Hindsight offers a Claude Code provider; it is not
   used. The owner's Claude plan is for Claude Code only.
 - **Memory:** limited to 2.5 GB. jwst had 3.6 GB free before it (2026-11-25).
+- **Three background jobs at once, one reranker thread.** Upstream runs 10 jobs and 4
+  reranker threads. On 2026-11-29 a burst of mental-model refreshes took it past 2.5 GB
+  in seconds, and it was killed and restarted every 40 s for hours, so the API gave 502.
+  Raise the limits only together with `mem_limit`.
 
 ## Access
 
