@@ -360,14 +360,18 @@ class SortPlanner:
                     self.move(m, dest, why, kind, group)
                 for m, dest in zip(members, dests):
                     self.remember(dest, m)
+            with_photo = group or f'with:{self.cfg.rel(p)}'      # a sidecar is ticked and applied with its photo
             for m, dest in zip(members, dests):
                 for sc in (m + '.xmp', os.path.splitext(m)[0] + '.xmp'):
                     if sc in side:
                         side.discard(sc)
-                        self.move(sc, self.free(dest + '.xmp'), 'sidecar of ' + os.path.basename(m), 'sidecar', group)
+                        self.move(sc, self.free(dest + '.xmp'), 'sidecar of ' + os.path.basename(m), 'sidecar', with_photo)
                 if m in takeout and takeout[m] in used:     # an edited copy shares the original's: it goes once
                     used.discard(takeout[m])
-                    self.move(takeout[m], self.free(dest + '.json'), 'Google Takeout data of ' + os.path.basename(m), 'sidecar', group)
+                    self.move(takeout[m], self.free(dest + '.json'), 'Google Takeout data of ' + os.path.basename(m), 'sidecar', with_photo)
+            if len(self.moves) > first + len(members):
+                for mv in self.moves[first:]:
+                    mv['group'] = with_photo
             taken = times.get(p) or next((times[m] for m in members if m in times), None)
             for mv in self.moves[first:]:
                 if taken and mv['kind'] != 'duplicate':
@@ -739,9 +743,13 @@ def drop_handled(plan, gone):
         plan['moves'] = moves
         plan['left'] = [f for f in plan.get('left', []) if f not in gone]
         kinds = collections.Counter(m['kind'] for m in moves)
+        keys = {m.get('group') or f'm{m["id"]}' for m in moves}
+        plan['excluded'] = [k for k in plan.get('excluded', []) if k in keys]
         plan['stats'] = {**plan['stats'], 'moves': len(moves), 'kinds': dict(kinds),
                          'pairs': len({m['group'] for m in moves if (m.get('group') or '').startswith('pair:')}),
                          'left': len(plan['left'])}
+        if 'moments' in plan['stats']:
+            plan['stats']['moments'] = len({m['moment'] for m in moves if m.get('moment')})
         return True
     if not any(f in gone for f in ([f for g in plan['groups'] for f in g['files']] if plan['kind'] == 'duplicates'
                                    else [i['rel'] for i in plan['items']])):
@@ -752,11 +760,14 @@ def drop_handled(plan, gone):
 
 
 def carry_forward(plan, run):
-    """After an apply, drop from a duplicates or Immich plan what the run dealt with and keep the
-    rest, so the scan is still there to carry on with instead of being thrown away. Returns how many
-    groups (or files, for Immich) are still open."""
+    """After an apply, drop from a plan what the run dealt with and keep the rest, so the scan is
+    still there to carry on with instead of being thrown away. Returns how many moves (groups for
+    duplicates, files for Immich) are still open."""
     gone = handled_by(run)
     plan['rev'] = plan.get('rev', 0) + 1
+    if plan['kind'] == 'sort':
+        drop_handled(plan, gone)
+        return len(plan['moves'])
     if plan['kind'] == 'duplicates':
         groups = []
         for g in plan['groups']:
@@ -982,6 +993,12 @@ def purge_file(cfg, m):
         except OSError as e:
             entry.update(status='error', note=str(e))
     return entry
+
+
+def nothing_ticked(plan):
+    """An Inbox plan starts with nothing ticked: you tick what you have looked at, and apply that."""
+    plan['excluded'] = sorted({m.get('group') or f'm{m["id"]}' for m in plan['moves']})
+    plan['excluded_kinds'] = []
 
 
 def selected_moves(plan, cfg=None, moves=None):

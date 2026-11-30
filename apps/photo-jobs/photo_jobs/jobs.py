@@ -218,6 +218,8 @@ class Jobs:
 
         def keep(plan, partial):
             plan.update(id=plan_id, created=created, excluded=[], excluded_kinds=[], applied=None, partial=partial)
+            if kind == 'sort':
+                core.nothing_ticked(plan)
             self.save_plan(plan)
 
         def work(progress):
@@ -266,25 +268,42 @@ class Jobs:
             if core.drop_handled(plan, gone):
                 self.save_plan(plan)
 
-    def start_apply(self, plan_id):
+    def start_apply(self, plan_id, only=None, trash=False):
+        """Apply what is ticked; with `only` (ids of the moves shown), what is ticked and shown.
+        With trash, those files go to _trash (under the path they had) instead of where the plan says."""
         plan = self.plan(plan_id)
         if plan.get('applied'):
             raise ValueError('this plan was already applied; make a new one')
         moves = core.selected_moves(plan, self.cfg)
+        if only is not None:
+            moves = [m for m in moves if m['id'] in only]
+        if not moves:
+            raise ValueError('nothing ticked to apply')
+        if trash:
+            if plan['kind'] != 'sort':
+                raise ValueError('only Inbox moves can be sent to _trash this way')
+            taken, binned = set(), []
+            for m in moves:
+                dst = core.trash_dst(self.cfg, m['src'], taken)
+                taken.add(self.cfg.abs(dst).lower())
+                binned.append({'id': m['id'], 'src': m['src'], 'dst': dst, 'kind': 'trash', 'why': 'sent to _trash', 'group': m.get('group')})
+            moves = binned
 
         def work(progress):
             run_id = uuid.uuid4().hex[:12]
 
+            kind = 'trash' if trash else plan['kind']
+
             def record(run):
-                self._save('runs', {'id': run_id, 'plan': plan_id, 'kind': plan['kind'], **run})
+                self._save('runs', {'id': run_id, 'plan': plan_id, 'kind': kind, **run})
 
             run = core.apply_moves(self.cfg, moves, progress, record)
             scan = self._rescan(run)
             if scan:
                 run['immich_scan'] = scan
-                self._save('runs', {'id': run_id, 'plan': plan_id, 'kind': plan['kind'], **run})
+                self._save('runs', {'id': run_id, 'plan': plan_id, 'kind': kind, **run})
             self._forget(core.handled_by(run), except_plan=plan_id)     # the other scans see the folder as it was
-            if plan['kind'] in ('duplicates', 'immich') and core.carry_forward(plan, run):
+            if core.carry_forward(plan, run):
                 plan['runs'] = [*plan.get('runs', []), run_id]     # still open: what was left is there to carry on with
             else:
                 plan['applied'] = run_id

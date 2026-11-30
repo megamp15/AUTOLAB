@@ -295,6 +295,8 @@ class App:
                 if not body['all']:
                     if plan['kind'] == 'immich':
                         excluded.update(f'immich:{i["id"]}' for i in plan['items'])
+                    elif plan['kind'] == 'sort':   # unticked one by one, so a move can be ticked again on its own
+                        excluded.update(group_key(x) for x in plan['moves'])
                     else:
                         kinds.update({x['kind'] for x in plan['moves']} if plan['kind'] == 'sort' else {'duplicate'})
             if 'mode' in body:
@@ -329,7 +331,12 @@ class App:
             plan = j.plan(m.group(1))
             if plan['kind'] == 'immich' and plan.get('mode') == 'delete' and body.get('confirm') != 'DELETE':
                 return 400, {'error': 'deleting needs confirm: "DELETE"; it cannot be undone'}
-            return 202, {'job': j.start_apply(m.group(1))}
+            only = None
+            if plan['kind'] == 'sort' and isinstance(body.get('filter'), dict):    # only what the page is showing
+                f = body['filter']
+                keys = {group_key(x) for x in matching(plan, cfg, f.get('kind', ''), bool(f.get('pair')), f.get('q', ''), None, bool(f.get('video')), f.get('types') or (), f.get('moment', ''))}
+                only = {x['id'] for x in plan['moves'] if group_key(x) in keys}      # a Live Photo or a sidecar goes with its photo
+            return 202, {'job': j.start_apply(m.group(1), only, trash=bool(body.get('trash')))}
         if method == 'GET' and path == '/api/runs':
             return 200, {'runs': j.runs()}
         m = re.fullmatch(r'/api/runs/([\w-]+)', path)

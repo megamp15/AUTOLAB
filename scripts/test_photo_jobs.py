@@ -2067,6 +2067,8 @@ class RescanAfterChanges(Library):
     def plan_and_apply(self, kind):
         self.app.jobs.start_plan(kind)
         plan_id = self.wait()['result']['plan']
+        if kind == 'sort':      # an Inbox scan starts with nothing ticked
+            self.app.route('PATCH', f'/api/plans/{plan_id}', {}, {'all': True})
         self.app.jobs.start_apply(plan_id)
         return self.wait()
 
@@ -2150,6 +2152,8 @@ class DatesWithoutExif(Library):
         self.assertEqual((m['dst'], m['set_date'], m['t']), ('library/2026/02/IMG_0895.HEIC', '2026:02:16 00:58:42', '2026-02-16 00:58:42'))
         self.assertIn('Google Takeout', m['why'])
         self.assertIn('library/2026/02/IMG_0895.HEIC.json', self.tree())
+        side = self.move(plan, f'{t}/IMG_0895.HEIC.supplemental-metadata.json')
+        self.assertEqual(side['group'], m['group'])                                  # ticked and applied with its photo
         self.assertEqual(next(r['note'] for r in run['moves'] if r['src'] == m['src']), 'date 2026-02-16 written')
         self.assertEqual(core.recording_months([str(self.root / 'library/2026/02/IMG_0895.HEIC')]),
                          {str(self.root / 'library/2026/02/IMG_0895.HEIC'): '2026-02'})   # the file itself now says so
@@ -2323,10 +2327,13 @@ class Api(Library):
         self.assertEqual(job['state'], 'done', job)
         plan_id = job['result']['plan']
         status, plan = self.call('GET', f'/api/plans/{plan_id}')
-        self.assertEqual((plan['moves'], plan['selected']), (3, 3))
+        self.assertEqual((plan['moves'], plan['selected']), (3, 0))                 # nothing ticked to start with
+        with self.assertRaises(ValueError):
+            self.call('POST', f'/api/plans/{plan_id}/apply')
         _, listing = self.call('GET', f'/api/plans/{plan_id}/moves', query={'limit': ['2']})
         self.assertEqual((listing['total'], len(listing['moves'])), (3, 2))
-        # untick IMG_2, then apply
+        # tick everything, untick IMG_2, then apply
+        self.call('PATCH', f'/api/plans/{plan_id}', {'all': True})
         self.call('PATCH', f'/api/plans/{plan_id}', {'groups': ['m2'], 'selected': False})
         self.assertEqual(self.call('GET', f'/api/plans/{plan_id}')[1]['selected'], 2)
         self.call('POST', f'/api/plans/{plan_id}/apply')
@@ -2334,14 +2341,53 @@ class Api(Library):
         self.assertEqual(job['state'], 'done', job)
         self.assertEqual(self.tree(), ['_inbox/loose/IMG_2.JPG', 'library/2025/06/IMG_1.HEIC',
                                        'library/2025/06/IMG_1.MOV'])
-        with self.assertRaises(ValueError):
-            self.call('POST', f'/api/plans/{plan_id}/apply')      # a plan is applied once
+        status, plan = self.call('GET', f'/api/plans/{plan_id}')        # the rest of the scan stays open
+        self.assertEqual((plan['applied'], plan['moves'], plan['selected']), (None, 1, 0))
         run_id = job['result']['run']
         self.assertEqual(self.call('GET', '/api/runs')[1]['runs'][0]['counts']['moved'], 2)
         self.call('POST', f'/api/runs/{run_id}/undo')
         self.assertEqual(self.wait()['state'], 'done')
         self.assertEqual(len(self.tree()), 3)
         self.assertTrue(all(t.startswith('_inbox/') for t in self.tree()))
+
+    def test_apply_takes_only_what_the_filter_shows_and_the_scan_carries_on(self):
+        self.put('_inbox/loose/IMG_1.HEIC', 'a', '2025-06')
+        self.put('_inbox/loose/IMG_1.MOV', 'b', '2025-06')
+        self.put('_inbox/loose/Screenshot.PNG', 'c', '2025-07')
+        self.put('_inbox/loose/IMG_3.JPG', 'd', '2025-07')
+        self.sync_dates()
+        self.call('POST', '/api/plans', {'kind': 'sort'})
+        plan_id = self.wait()['result']['plan']
+        self.call('PATCH', f'/api/plans/{plan_id}', {'all': True})               # ticked everywhere
+        self.call('POST', f'/api/plans/{plan_id}/apply', {'filter': {'types': ['mov']}})
+        self.assertEqual(self.wait()['state'], 'done')
+        # the clip was shown, so its still went with it; the PNG and JPG were not shown and stay
+        self.assertEqual(self.tree(), ['_inbox/loose/IMG_3.JPG', '_inbox/loose/Screenshot.PNG',
+                                       'library/2025/06/IMG_1.HEIC', 'library/2025/06/IMG_1.MOV'])
+        _, plan = self.call('GET', f'/api/plans/{plan_id}')
+        self.assertEqual((plan['applied'], plan['moves'], plan['selected']), (None, 2, 2))
+        self.call('POST', f'/api/plans/{plan_id}/apply', {'filter': {'types': ['png']}})
+        self.assertEqual(self.wait()['state'], 'done')
+        self.assertIn('library/2025/07/Screenshot.PNG', self.tree())
+        self.assertIn('_inbox/loose/IMG_3.JPG', self.tree())
+
+    def test_what_is_shown_and_ticked_can_go_straight_to_trash_and_come_back(self):
+        self.put('_inbox/loose/IMG_1.HEIC', 'a', '2025-06')
+        self.put('_inbox/loose/IMG_1.MOV', 'b', '2025-06')
+        self.put('_inbox/loose/blurry.JPG', 'c', '2025-07')
+        self.sync_dates()
+        self.call('POST', '/api/plans', {'kind': 'sort'})
+        plan_id = self.wait()['result']['plan']
+        self.call('PATCH', f'/api/plans/{plan_id}', {'all': True})
+        self.call('POST', f'/api/plans/{plan_id}/apply', {'filter': {'q': 'blurry'}, 'trash': True})
+        job = self.wait()
+        self.assertEqual(job['state'], 'done', job)
+        self.assertEqual(self.tree(), ['_inbox/loose/IMG_1.HEIC', '_inbox/loose/IMG_1.MOV', '_trash/_inbox/loose/blurry.JPG'])
+        _, plan = self.call('GET', f'/api/plans/{plan_id}')
+        self.assertEqual((plan['applied'], plan['moves']), (None, 2))
+        self.call('POST', f'/api/runs/{job["result"]["run"]}/undo')
+        self.assertEqual(self.wait()['state'], 'done')
+        self.assertIn('_inbox/loose/blurry.JPG', self.tree())
 
     def test_only_one_job_runs_at_a_time(self):
         gate = threading.Event()

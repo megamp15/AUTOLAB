@@ -27,6 +27,12 @@ too), the tick box, or **Show files** for the rows. **Same as before** repeats t
 the last card you changed, so a trip's days take one click each. It changes only the plan; files move
 when you apply. Photos with no date are not in a moment (they go to `_no_date`).
 
+**The Inbox starts with nothing ticked**, and in Files, Apply takes only the moves the current
+filter shows and you ticked; ticks outside the filter wait. Three actions work on that selection:
+**Apply** (where the sorter chose), **Send to a folder…** (below), and **Move to _trash**, which moves
+them there at once under the path they had (Undo is in History). After any of them the moved files
+drop out of the list and the rest of the scan stays open, in the same view and filter: no rescan.
+
 **Send to a folder** (beside Apply) points every move that is shown and ticked at a folder of your
 own, in place of where the sorter chose: screenshots you do not want in the library, say. Narrow the
 list first (File type: PNG, or search `Screenshot`), then browse to a folder in the dialog or add
@@ -80,7 +86,7 @@ controls under it act on exactly those: the checkbox handles or skips every grou
 `2025/06/Backup`) in every group shown that has one, and **Reset keepers** goes back to the
 best copy of each. A group with no copy there is left as it was.
 
-**A scan outlives an apply.** Applying part of a duplicates scan (or an Immich trash read) only
+**A scan outlives an apply.** Applying part of an Inbox or duplicates scan (or an Immich trash read) only
 removes what was dealt with; the groups you left unticked stay open, with your choices, to carry on
 from. The scan is only closed when nothing is left to do. **Scan for new duplicates** reads only the
 files that are new or changed since the files were last read (the hash cache), so it is quick;
