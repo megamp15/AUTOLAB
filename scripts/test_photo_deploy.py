@@ -62,6 +62,9 @@ class NasCompose(unittest.TestCase):
         self.assertIn('/home/Mahir/media:/media', self.service['volumes'])
         self.assertTrue(any(v.endswith(':/state') for v in self.service['volumes']))
 
+    def test_it_keeps_the_nas_time_zone_so_takeout_times_become_local_ones(self):
+        self.assertIn('/etc/localtime:/etc/localtime:ro', self.service['volumes'])
+
     def test_the_family_folder_is_mounted_inside_the_media_folder_and_must_exist(self):
         self.assertIn('/volume1/media:/media/_family', self.service['volumes'])
         tasks = (ANSIBLE / 'roles/nas-photos/tasks/main.yml').read_text()

@@ -2124,6 +2124,84 @@ class RescanAfterChanges(Library):
         self.assertIs(self.app.route('GET', '/api/status', {}, {})[1]['immich'], True)
 
 
+class DatesWithoutExif(Library):
+    """A loose photo with no date inside it is dated by its Google Takeout .json, else by its name."""
+
+    def setUp(self):
+        super().setUp()
+        self.old_tz = os.environ.get('TZ')
+        os.environ['TZ'] = 'UTC'
+        time.tzset()
+        self.addCleanup(time.tzset)
+        self.takeout = '_inbox/loose/Takeout/Google Photos/Photos from 2026'
+
+    def json(self, rel, ts, **extra):
+        self.put(rel, json.dumps({'title': 'x', 'photoTakenTime': {'timestamp': str(ts)}, **extra}))
+
+    def move(self, plan, src):
+        return next(m for m in plan['moves'] if m['src'] == src)
+
+    def test_the_takeout_json_dates_the_photo_moves_with_it_and_the_date_is_written_on_apply(self):
+        t = self.takeout
+        self.put(f'{t}/IMG_0895.HEIC', 'still')
+        self.json(f'{t}/IMG_0895.HEIC.supplemental-metadata.json', 1771203522)     # 2026-02-16 00:58:42 UTC
+        plan, run = self.sort()
+        m = self.move(plan, f'{t}/IMG_0895.HEIC')
+        self.assertEqual((m['dst'], m['set_date'], m['t']), ('library/2026/02/IMG_0895.HEIC', '2026:02:16 00:58:42', '2026-02-16 00:58:42'))
+        self.assertIn('Google Takeout', m['why'])
+        self.assertIn('library/2026/02/IMG_0895.HEIC.json', self.tree())
+        self.assertEqual(next(r['note'] for r in run['moves'] if r['src'] == m['src']), 'date 2026-02-16 written')
+        self.assertEqual(core.recording_months([str(self.root / 'library/2026/02/IMG_0895.HEIC')]),
+                         {str(self.root / 'library/2026/02/IMG_0895.HEIC'): '2026-02'})   # the file itself now says so
+
+    def test_takeout_names_for_a_second_copy_an_edited_copy_and_older_exports(self):
+        t = self.takeout
+        self.put(f'{t}/IMG_1(1).JPG', 'second')
+        self.json(f'{t}/IMG_1.JPG.supplemental-metadata(1).json', 1600000000)      # 2020-09
+        self.put(f'{t}/IMG_2.JPG', 'original')
+        self.put(f'{t}/IMG_2-edited.JPG', 'edited')
+        self.json(f'{t}/IMG_2.JPG.supplemental-metadata.json', 1500000000)          # 2017-07
+        self.put(f'{t}/IMG_3.JPG', 'old export')
+        self.json(f'{t}/IMG_3.JPG.json', 1400000000)                                # 2014-05
+        self.json(f'{t}/metadata.json', 1)                                           # an album's, not a photo's
+        plan, _ = self.sort()
+        self.assertEqual(self.move(plan, f'{t}/IMG_1(1).JPG')['dst'], 'library/2020/09/IMG_1(1).JPG')
+        self.assertEqual(self.move(plan, f'{t}/IMG_2-edited.JPG')['dst'], 'library/2017/07/IMG_2-edited.JPG')
+        self.assertEqual(self.move(plan, f'{t}/IMG_3.JPG')['dst'], 'library/2014/05/IMG_3.JPG')
+        jsons = [m for m in plan['moves'] if m['src'].endswith('IMG_2.JPG.supplemental-metadata.json')]
+        self.assertEqual(len(jsons), 1)                                              # the shared one moves once
+        self.assertIn(f'{t}/metadata.json', plan['left'])
+
+    def test_a_date_inside_the_photo_wins_over_the_json(self):
+        t = self.takeout
+        self.put(f'{t}/IMG_4.JPG', 'dated', '2020-01')
+        self.json(f'{t}/IMG_4.JPG.supplemental-metadata.json', 1771203522)
+        plan, _ = self.sort()
+        m = self.move(plan, f'{t}/IMG_4.JPG')
+        self.assertEqual(m['dst'], 'library/2020/01/IMG_4.JPG')
+        self.assertNotIn('set_date', m)
+        self.assertIn('library/2020/01/IMG_4.JPG.json', self.tree())
+
+    def test_a_date_in_the_file_name_is_used_last(self):
+        self.put('_inbox/loose/IMG_20230614_171500.jpg', 'a')
+        self.put('_inbox/loose/Screenshot 2022-11-03 at 9.41.02.png', 'b')
+        self.put('_inbox/loose/176971082174389512.JPG', 'c')                        # a long id is not a date
+        plan, _ = self.sort()
+        self.assertEqual(self.move(plan, '_inbox/loose/IMG_20230614_171500.jpg')['set_date'], '2023:06:14 17:15:00')
+        self.assertEqual(self.move(plan, '_inbox/loose/Screenshot 2022-11-03 at 9.41.02.png')['dst'], 'library/2022/11/Screenshot 2022-11-03 at 9.41.02.png')
+        self.assertIn('the file name', self.move(plan, '_inbox/loose/IMG_20230614_171500.jpg')['why'])
+        self.assertEqual(self.move(plan, '_inbox/loose/176971082174389512.JPG')['kind'], 'no date')
+
+    def test_undo_puts_the_photo_and_its_json_back(self):
+        t = self.takeout
+        self.put(f'{t}/IMG_5.JPG', 'x')
+        self.json(f'{t}/IMG_5.JPG.supplemental-metadata.json', 1600000000)
+        before = self.tree()
+        _, run = self.sort()
+        core.undo_run(self.cfg, run)
+        self.assertEqual(self.tree(), before)
+
+
 class Moments(Library):
     """Loose photos grouped by when they were taken, so a whole outing is decided at once."""
 

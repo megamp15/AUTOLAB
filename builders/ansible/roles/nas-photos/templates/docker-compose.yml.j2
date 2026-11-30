@@ -20,6 +20,8 @@ services:
       - {{ autolab_photos_media }}:/media
       - {{ autolab_photos_family }}:/media/_family
       - {{ autolab_photos_root }}/state:/state
+      # The NAS's time zone: a Google Takeout time is UTC, and photos are dated in local time.
+      - /etc/localtime:/etc/localtime:ro
     ports:
       - "{{ autolab_photos_ip }}:{{ autolab_photos_port }}:{{ autolab_photos_port }}"
     healthcheck:
