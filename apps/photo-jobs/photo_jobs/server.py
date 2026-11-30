@@ -40,17 +40,19 @@ def is_video_move(move):
     return previews.is_video(move['src']) and not (move.get('group') or '').startswith('pair:')
 
 
-def matching(plan, cfg, kind='', pair=False, text='', dup=None, video=False, types=(), moment=''):
+def matching(plan, cfg, kind='', pair=False, text='', dup=None, video=False, types=(), moment='', ticked=False):
     """The plan's moves that pass a filter: a kind, Live Photos only, videos only, some file types,
-    one moment, and/or text in a path or reason."""
+    one moment, only what is ticked, and/or text in a path or reason."""
     pending = set(plan.get('pending', ()))       # queued to apply: gone from the list already
     moves = (dup or (lambda p: core.duplicate_moves(cfg, p)))(plan)[0] if plan['kind'] == 'duplicates' else [m for m in plan['moves'] if m['id'] not in pending]
     text, types = text.lower(), {t.lower() for t in types if t}
+    off_groups, off_kinds = set(plan.get('excluded', [])), set(plan.get('excluded_kinds', []))
     return [m for m in moves if (not kind or m['kind'] == kind)
             and (not types or core.file_type(m['src']) in types)
             and (not pair or (m.get('group') or '').startswith('pair:'))
             and (not video or is_video_move(m))
             and (not moment or m.get('moment') == moment)
+            and (not ticked or (group_key(m) not in off_groups and m['kind'] not in off_kinds))
             and (not text or text in m['src'].lower() or text in m['dst'].lower() or text in m['why'].lower())]
 
 
@@ -228,7 +230,7 @@ class App:
         if m and method == 'GET':
             plan = j.plan(m.group(1))
             one = lambda k: query.get(k, [''])[0]
-            rows = matching(plan, cfg, one('kind'), one('pair') == '1', one('q'), self.duplicate_view, one('video') == '1', one('types').split(','), one('moment'))
+            rows = matching(plan, cfg, one('kind'), one('pair') == '1', one('q'), self.duplicate_view, one('video') == '1', one('types').split(','), one('moment'), one('ticked') == '1')
             off, lim = int(one('offset') or 0), min(int(one('limit') or 100), 500)
             excluded, kinds = set(plan.get('excluded', [])), set(plan.get('excluded_kinds', []))
             on = lambda x: group_key(x) not in excluded and x['kind'] not in kinds
@@ -289,14 +291,14 @@ class App:
                     if plan['kind'] != 'sort':
                         return 400, {'error': 'only Inbox moves can be sent to a folder'}
                     ticked = {x['id'] for x in core.selected_moves(plan, cfg)}
-                    shown = matching(plan, cfg, f.get('kind', ''), bool(f.get('pair')), f.get('q', ''), None, bool(f.get('video')), f.get('types') or (), f.get('moment', ''))
+                    shown = matching(plan, cfg, f.get('kind', ''), bool(f.get('pair')), f.get('q', ''), None, bool(f.get('video')), f.get('types') or (), f.get('moment', ''), bool(f.get('ticked')))
                     changed = core.send_to_folder(cfg, plan, [x['id'] for x in shown if x['id'] in ticked], body['folder'], bool(body.get('copy')))
                     j.save_plan(plan)
                     return 200, {'ok': True, 'changed': changed}
                 keys = ([f'immich:{i["id"]}' for i in matching_items(plan, f.get('status', ''), bool(f.get('live')), f.get('q', ''))]
                         if plan['kind'] == 'immich' else
                         [g['id'] for g in matching_groups(plan, f.get('q', ''), f.get('scope', ''), cfg)] if plan['kind'] == 'duplicates' else
-                        [group_key(x) for x in matching(plan, cfg, f.get('kind', ''), bool(f.get('pair')), f.get('q', ''), self.duplicate_view, bool(f.get('video')), f.get('types') or (), f.get('moment', ''))])
+                        [group_key(x) for x in matching(plan, cfg, f.get('kind', ''), bool(f.get('pair')), f.get('q', ''), self.duplicate_view, bool(f.get('video')), f.get('types') or (), f.get('moment', ''), bool(f.get('ticked')))])
                 for key in keys:
                     (excluded.discard if body.get('selected') else excluded.add)(key)
             if 'kind' in body:
@@ -345,7 +347,7 @@ class App:
             only = None
             if plan['kind'] == 'sort' and isinstance(body.get('filter'), dict):    # only what the page is showing
                 f = body['filter']
-                keys = {group_key(x) for x in matching(plan, cfg, f.get('kind', ''), bool(f.get('pair')), f.get('q', ''), None, bool(f.get('video')), f.get('types') or (), f.get('moment', ''))}
+                keys = {group_key(x) for x in matching(plan, cfg, f.get('kind', ''), bool(f.get('pair')), f.get('q', ''), None, bool(f.get('video')), f.get('types') or (), f.get('moment', ''), bool(f.get('ticked')))}
                 only = {x['id'] for x in plan['moves'] if group_key(x) in keys}      # a Live Photo or a sidecar goes with its photo
             return 202, {'job': j.start_apply(m.group(1), only, trash=bool(body.get('trash')))}
         if method == 'GET' and path == '/api/runs':

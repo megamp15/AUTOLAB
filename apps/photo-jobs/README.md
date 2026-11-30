@@ -35,7 +35,8 @@ drop out of the list as soon as you click, and the rest of the scan stays open, 
 and filter: no rescan. The buttons stay usable while files move: each further Apply or Move to
 _trash queues behind the one running and becomes its own run in History. A move that fails
 (its file changed, or its destination is taken) comes back in the list, unticked. Shift-click a
-tick box to tick (or untick) everything from the last row or moment you ticked to that one.
+tick box to tick (or untick) everything from the last row or moment you ticked to that one. The **Ticked** chip
+shows only what you have ticked, to check it or untick a slip; **Untick all** clears every tick.
 
 **Send to a folder** (beside Apply) points every move that is shown and ticked at a folder of your
 own, in place of where the sorter chose: screenshots you do not want in the library, say. Narrow the
