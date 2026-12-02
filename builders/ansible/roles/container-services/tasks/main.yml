@@ -970,7 +970,7 @@
       openssl rand -hex 32 > "$credential_file"
       mv "$credential_file" /etc/autolab/cosmos/{{ item }}
     creates: /etc/autolab/cosmos/{{ item }}
-  loop: [db-password, proxy-token, mcp-token, ingest-token]
+  loop: [db-password, proxy-token, mcp-token, ingest-token, hermes-key]
   loop_control:
     label: "{{ item }}"
   no_log: true
@@ -979,7 +979,7 @@
 - name: Read COSMOS's credentials
   ansible.builtin.slurp:
     src: "/etc/autolab/cosmos/{{ item }}"
-  loop: [db-password, proxy-token, mcp-token, ingest-token]
+  loop: [db-password, proxy-token, mcp-token, ingest-token, hermes-key]
   loop_control:
     label: "{{ item }}"
   register: autolab_cosmos_credentials
@@ -1002,6 +1002,8 @@
     autolab_cosmos_proxy_token: "{{ autolab_cosmos_credentials.results[1].content | b64decode | trim }}"
     autolab_cosmos_mcp_token: "{{ autolab_cosmos_credentials.results[2].content | b64decode | trim }}"
     autolab_cosmos_ingest_token: "{{ autolab_cosmos_credentials.results[3].content | b64decode | trim }}"
+    # The key COSMOS presents to Hermes's API server (API_SERVER_KEY on that side).
+    autolab_cosmos_hermes_key: "{{ autolab_cosmos_credentials.results[4].content | b64decode | trim }}"
   no_log: true
   when: "'cosmos' in autolab_services_enabled and not ansible_check_mode"
 
@@ -1035,6 +1037,10 @@
         COSMOS_VAULT_DIR=/vault
         COSMOS_VAULT_SYNC_URL=http://vault-sync:3100
         COSMOS_HOMELAB_STATUS=/lab/status.json
+        {% if 'hermes' in autolab_services_enabled %}
+        COSMOS_HERMES_URL=http://hermes:8642
+        COSMOS_HERMES_KEY={{ autolab_cosmos_hermes_key }}
+        {% endif %}
     - name: cosmos-vault-sync
       content: |
         VAULT_DIR=/vault
@@ -1315,6 +1321,29 @@
     mode: "0600"
     regexp: "^COSMOS_MCP_TOKEN="
     line: "COSMOS_MCP_TOKEN={{ autolab_cosmos_mcp_token }}"
+  no_log: true
+  notify: Restart the services stack
+  when: "'hermes' in autolab_services_enabled and 'cosmos' in autolab_services_enabled and not ansible_check_mode"
+
+# Hermes's own API server, for the Chat app in COSMOS: its chats, a message
+# in and a reply out, its scheduled jobs. No port is published; cosmos-api
+# reaches it as http://hermes:8642 over cosmos-agents, and every request
+# needs the key. It listens on every interface of the container because the
+# address Docker gives it on that network is not known ahead of time.
+- name: Turn on Hermes's API server for COSMOS
+  ansible.builtin.lineinfile:
+    path: "{{ autolab_services_root }}/hermes/data/.env"
+    owner: megamp15
+    group: megamp15
+    mode: "0600"
+    regexp: "^{{ item.key }}="
+    line: "{{ item.key }}={{ item.value }}"
+  loop:
+    - {key: API_SERVER_ENABLED, value: "true"}
+    - {key: API_SERVER_HOST, value: "0.0.0.0"}
+    - {key: API_SERVER_KEY, value: "{{ autolab_cosmos_hermes_key }}"}
+  loop_control:
+    label: "{{ item.key }}"
   no_log: true
   notify: Restart the services stack
   when: "'hermes' in autolab_services_enabled and 'cosmos' in autolab_services_enabled and not ansible_check_mode"

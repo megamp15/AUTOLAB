@@ -1,6 +1,7 @@
   # Hermes Agent: the owner's WhatsApp agent. The gateway is outbound only
-  # (WhatsApp over the Baileys bridge, the model provider, GitHub) and its
-  # own API server stays off. It runs as the operator account over its state
+  # (WhatsApp over the Baileys bridge, the model provider, GitHub). Its own
+  # API server is on for COSMOS alone: no port is published for it, COSMOS
+  # reaches it over cosmos-agents, and it wants a key. It runs as the operator account over its state
   # and the vault checkout. No Docker socket: an agent with a shell does not
   # also get the daemon.
   #
@@ -54,7 +55,8 @@
       - "{{ autolab_services_tailscale_ip }}:{{ autolab_services_ports.hermes }}:9119"
 {% if 'cosmos' in autolab_services_enabled or 'hindsight' in autolab_services_enabled %}
     # default: the internet (WhatsApp, the model, GitHub). cosmos-agents: the
-    # COSMOS tools at http://cosmos-api:3000/mcp. hindsight-agents: shared
+    # COSMOS tools at http://cosmos-api:3000/mcp, and COSMOS's way to this
+    # container's API server on 8642. hindsight-agents: shared
     # memory at http://hindsight:8888. See docs/gitops/hermes.md.
     networks:
       - default
