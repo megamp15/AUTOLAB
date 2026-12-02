@@ -35,6 +35,10 @@
     env_file: [./cosmos-api.env]
     volumes:
       - cosmos-vault:/vault
+      # The lab's status file for the Homelab app, written every minute by the
+      # observability stack. The folder, not the file: the writer replaces the
+      # file each time, and a single-file mount would keep showing the old one.
+      - {{ autolab_services_cosmos_lab_status_dir }}:/lab:ro
     depends_on:
       cosmos-db:
         condition: service_healthy
