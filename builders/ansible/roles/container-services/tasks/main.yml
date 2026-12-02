@@ -1034,6 +1034,7 @@
         COSMOS_TIMEZONE={{ autolab_services_cosmos_timezone }}
         COSMOS_VAULT_DIR=/vault
         COSMOS_VAULT_SYNC_URL=http://vault-sync:3100
+        COSMOS_HOMELAB_STATUS=/lab/status.json
     - name: cosmos-vault-sync
       content: |
         VAULT_DIR=/vault
