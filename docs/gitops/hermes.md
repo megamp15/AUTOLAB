@@ -28,7 +28,13 @@ operator account, with two bind mounts:
 The gateway has no port and no Docker socket; the dashboard, in the same
 container, is the one published port (below). Everything the gateway does is outbound:
 WhatsApp through the Baileys bridge, the model provider, GitHub. Its own API
-server stays off. Both directories are on local disk: SQLite on NFS is the
+server is on for one caller, the Chat app in COSMOS: it listens on 8642
+inside the container, no port is published for it, `cosmos-api` reaches it as
+`http://hermes:8642` over the internal `cosmos-agents` network, and every
+request needs `API_SERVER_KEY` (made once on the host, in
+`/etc/autolab/cosmos/hermes-key`, and given to both sides). Any other
+container on one of Hermes's networks can reach the port too, and gets
+nothing without the key. Both directories are on local disk: SQLite on NFS is the
 same corruption story as Postgres, and the vault's durable copy is GitHub.
 Neither is in the nightly dumps yet; losing `data` means pairing WhatsApp
 again and losing chat history, not notes.

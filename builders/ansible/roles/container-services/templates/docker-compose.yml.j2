@@ -82,7 +82,8 @@ networks:
   # Only cosmos-vault-sync is on this one: its route to GitHub.
   cosmos-sync:
 {% if 'hermes' in autolab_services_enabled %}
-  # Hermes reaches the COSMOS API's /mcp here, and nothing else of COSMOS.
+  # Hermes reaches the COSMOS API's /mcp here, and nothing else of COSMOS;
+  # COSMOS reaches Hermes's API server here, with a key.
   # Internal: no route out through it.
   cosmos-agents:
     internal: true
