@@ -196,7 +196,8 @@ it reaches, and how, in order of trust:
 | the vault | checkout at `/workspace/vault`, read and write | fine-grained PAT, one repo |
 | the owner's finances | Sure's API from the `finance-sure` skill; GETs only | `HERMES_SURE_API_KEY`, a **read-only** key |
 | the lab itself | the public AUTOLAB repository at `/workspace/autolab`, read-only mount, refreshed every run; the `autolab` skill | none |
-| COSMOS notes | the `cosmos` MCP server at `http://cosmos-api:3000/mcp?agent=hermes`, on the internal `cosmos-agents` network: list, search, read, write, move, rename, trash. Notes it writes are signed `hermes` and start unverified | `COSMOS_MCP_TOKEN` in `data/.env`, scopes `system:read notes:read notes:write` |
+| COSMOS notes | the `cosmos` MCP server at `http://cosmos-api:3000/mcp?agent=hermes`, on the internal `cosmos-agents` network: list, search, read, write, move, rename, trash. Notes it writes are signed `hermes` and start unverified | `COSMOS_MCP_TOKEN` in `data/.env`, scopes `system:read notes:read notes:write feed:read feed:write` |
+| COSMOS feed | the same `cosmos` MCP server: `feed_pending` and `feed_post`, used by the 6-hourly `feed` cron job to write the news COSMOS shows (COSMOS `docs/feed.md`) | the same token |
 | Grafana, Prometheus, Loki | mcp-grafana, when wired into `mcp_servers` | the Viewer service account |
 
 The two lab skills are installed under `data/skills/autolab-lab/` from

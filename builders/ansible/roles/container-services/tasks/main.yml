@@ -1031,7 +1031,7 @@
         COSMOS_DB_PASSWORD={{ autolab_cosmos_db_password }}
         COSMOS_PROXY_TOKEN={{ autolab_cosmos_proxy_token }}
         COSMOS_MCP_TOKEN={{ autolab_cosmos_mcp_token }}
-        COSMOS_MCP_SCOPES=system:read notes:read notes:write
+        COSMOS_MCP_SCOPES=system:read notes:read notes:write feed:read feed:write
         COSMOS_INGEST_TOKEN={{ autolab_cosmos_ingest_token }}
         COSMOS_TIMEZONE={{ autolab_services_cosmos_timezone }}
         COSMOS_VAULT_DIR=/vault
