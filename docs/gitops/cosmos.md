@@ -59,7 +59,7 @@ playbook, and paste the new value into the shortcut.
 `autolab_services_cosmos_timezone` (role defaults) is the clock a day is
 counted on: the shortcut sends times with no zone.
 
-The MCP token carries the scopes `system:read notes:read notes:write`.
+The MCP token carries the scopes `system:read notes:read notes:write feed:read feed:write`.
 It exists because the API refuses to start without one. It is not
 yet reachable from outside: how a local MCP process gets to the API is a
 decision for the MCP increment (see the COSMOS repo's `docs/deployment.md`).
