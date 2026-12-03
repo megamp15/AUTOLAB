@@ -60,11 +60,15 @@ Anthropic credential.**
   # pick "ChatGPT or Codex Subscription", follow the device code on your Mac
   ```
 
-  Pick `gpt-6.1-sol` (not the `-900k` variant: same model, a far larger
+  Pick `gpt-6.2-sol` (not a `-900k` variant: same model, a far larger
   context budget re-read on every turn) and reasoning `medium`. Then make
-  `kimi-k3` the first entry of `fallback_providers` in `data/config.yaml`,
+  `kimi-k3.1-pro` the first entry of `fallback_providers` in `data/config.yaml`,
   so a used-up Codex quota degrades to the cheap plan rather than silence.
-  Done 2026-11-16; the gateway warms `gpt-6.1-sol` with a 500K context.
+  Done 2026-11-16 with `gpt-6.1-sol`; moved to `gpt-6.2-sol` on 2026-12-03.
+
+  The subscription's model list is read from OpenAI for the account and
+  cached. If a newer model is missing from the picker, refresh it: `GET
+  /api/model/options?refresh=true` on the API server, or reopen `hermes model`.
 
 ### Which model does what
 
@@ -74,11 +78,18 @@ roles across vendors stretches the plan rather than just diversifying it.
 
 | role | model | why |
 |---|---|---|
-| main | `gpt-6.1-sol` on the Codex subscription, reasoning `medium` | the newest Codex model; `kimi-k3` until the login is done |
-| main fallback | `kimi-k3`, `glm-5.3`, `qwen3.7-plus` | a used-up Codex quota drops to the cheap plan; three vendors |
-| delegation (subagents) | `deepseek-v4.1-flash` | cheap, fast, native tool calling; subtasks are narrow |
-| compression, titles | `glm-5.3-flash` | throwaway work on the cheapest fast model |
+| main | `gpt-6.2-sol` on the Codex subscription, reasoning `medium` | index 57 at about a quarter of Astra's cost per task; `kimi-k3.1-pro` until the login is done |
+| main fallback | `kimi-k3.1-pro`, `qwen4-max`, `glm-5.3` | a used-up Codex quota drops to the cheap plan; the two smartest Go models with a usable allowance, then the one with the largest |
+| delegation (subagents) | `deepseek-v4.1-flash` | cheap, fast, native tool calling; about 43,000 requests per 5 hours on Go |
+| compression, titles | `hy4-flash` (then `glm-5.3-flash`) | throwaway work on the fastest, cheapest model |
 | vision | `gemini-4-argon` | the open models on the list are text-only |
+
+Chosen 2026-12-03 from the Artificial Analysis intelligence index and the Go
+plan's per-model allowances (opencode.ai/console/go). `kimi-k3` was dropped:
+98 requests per 5 hours. `deepseek-v4-pro` scores below `deepseek-v4.1-flash`.
+For one hard question, tie a chat to `gpt-6.2-astra` (index 62) from COSMOS's
+Chat app. The seeded file is only read on a first start; on a running lab
+these are set in `data/config.yaml`, followed by a restart of the container.
 
 Nothing ending in `-contributor` or `-free`: the vendor may train on those
 prompts, and Hermes refuses them unattended anyway. Not `claude-haiku-5-5`
@@ -122,7 +133,7 @@ Not verified yet, the first thing to check at pairing:
   code-server is built;
 
 Verified on bring-up (2026-11-16): `opencode-go` is accepted as the main
-`model.provider`; the gateway log warms `kimi-k3` with a 1M context.
+`model.provider`; the gateway log warms the model with its context size.
 
 ## The vault
 
