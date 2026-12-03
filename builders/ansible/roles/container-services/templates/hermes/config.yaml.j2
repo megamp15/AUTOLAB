@@ -26,9 +26,9 @@ whatsapp:
 # the plan: each model has its own monthly allowance there.
 fallback_providers:
   - provider: opencode-go
-    model: glm-5.3
+    model: qwen4-max
   - provider: opencode-go
-    model: qwen3.7-plus
+    model: glm-5.3
 
 # Subagents: narrow tasks on a cheap, fast model with tool calling.
 delegation:
@@ -42,13 +42,13 @@ delegation:
 auxiliary:
   compression:
     provider: opencode-go
-    model: glm-5.3-flash
+    model: hy4-flash
     fallback_chain:
       - provider: opencode-go
-        model: minimax-m3.1-flash
+        model: glm-5.3-flash
   title_generation:
     provider: opencode-go
-    model: glm-5.3-flash
+    model: hy4-flash
   vision:
     provider: opencode-go
     model: gemini-4-argon

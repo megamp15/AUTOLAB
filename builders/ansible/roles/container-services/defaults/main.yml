@@ -624,7 +624,7 @@ autolab_services_hermes_vault_token: ""
 # to the ChatGPT/Codex subscription interactively; see the doc. Never an
 # Anthropic credential: the owner's Claude plan is for Claude Code only.
 autolab_services_hermes_opencode_go_api_key: ""
-autolab_services_hermes_model: "kimi-k3"
+autolab_services_hermes_model: "kimi-k3.1-pro"
 # The one WhatsApp number allowed to talk to it: the owner's, country code,
 # no plus (HERMES_WHATSAPP_NUMBER). A phone number is personal data, so a
 # secret rather than a variable.
