@@ -13,6 +13,11 @@ written down: `docs/gitops/definition-of-done.md`.
 
 1. **Where**: lab tooling on jwst (`lab`), apps a person uses on nebula
    (`edge`). The host needs `docker_enabled`; a new host is `new-vm` first.
+   Something that may be down while the desktop is off can run on the
+   workstation `quasar`: its `autolab_builder` is in
+   `inventories/workstations/hosts.yml`, it is applied by `13`, and it is
+   named in `autolab_remote_services` like any machine outside `lab`
+   (`docs/gitops/workstations.md`).
 2. **The container**: `roles/container-services/templates/services.d/<name>.yml.j2`.
    Copy the nearest neighbour. The house shape:
    - image pinned to an exact version in `autolab_services_images`;

@@ -4,6 +4,9 @@
 # off. See docs/gitops/workstations.md for what is left out and why.
 - name: Apply the Autolab workstation baseline
   hosts: workstations
+  # As in services.yml: a failed task later must not strand a compose file
+  # that was written but never brought up.
+  force_handlers: true
   become: true
   gather_facts: true
 
@@ -21,6 +24,8 @@
   # - ssh-hardening, fail2ban: no sshd listens; access is Tailscale SSH only.
   # - firewall: WSL2 in NAT mode is unreachable from the LAN already, and
   #   inbound traffic arrives only on tailscale0; ufw inside WSL2 is untested.
+  #   With no UFW, docker-host skips its DOCKER-USER rules (no after.rules),
+  #   and the services bind to the tailnet address only, as everywhere.
   # - observability, updates-report: a host that is off for a day would raise
   #   "Updates report is stale" and agent alerts every night.
   roles:
@@ -32,3 +37,9 @@
       tags: [users]
     - role: motd
       tags: [motd]
+    # Docker and the container services named in the host's autolab_builder
+    # (inventories/workstations/hosts.yml): the same roles 05 runs on a VM.
+    - role: docker-host
+      tags: [docker]
+    - role: container-services
+      tags: [services]

@@ -14,6 +14,22 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 GROUP_VARS = yaml.safe_load((ROOT / "builders/ansible/playbooks/group_vars/all.yml").read_text())
+WORKSTATIONS = yaml.safe_load((ROOT / "builders/ansible/inventories/workstations/hosts.yml").read_text())
+
+
+def workstation_services():
+    """name -> services list, for every workstation that runs any.
+
+    Workstations are not in a machines map: OpenTofu does not make them. Their
+    services are autolab_builder.services in the committed inventory.
+    """
+    hosts = WORKSTATIONS["all"]["children"]["workstations"]["hosts"]
+    out = {}
+    for name, host in hosts.items():
+        services = ((host or {}).get("autolab_builder") or {}).get("services") or []
+        if services:
+            out[name] = services
+    return out
 
 
 def machine_services(path):
@@ -37,9 +53,15 @@ class RemoteServicesTest(unittest.TestCase):
                 with self.subTest(machine=machine):
                     self.assertLessEqual(set(services), catalog)
 
-    def test_remote_services_match_the_edge_machines_map(self):
+    def test_remote_services_match_the_edge_machines_map_and_the_workstations(self):
         edge = {m: s for m, s in machine_services(ROOT / "infra/stacks/edge/machines.auto.tfvars").items() if s}
-        self.assertEqual(GROUP_VARS["autolab_remote_services"], edge)
+        self.assertEqual(GROUP_VARS["autolab_remote_services"], {**edge, **workstation_services()})
+
+    def test_workstation_services_are_all_in_the_catalog(self):
+        catalog = set(GROUP_VARS["autolab_service_catalog"])
+        for machine, services in workstation_services().items():
+            with self.subTest(machine=machine):
+                self.assertLessEqual(set(services), catalog)
 
     def test_a_service_runs_on_one_machine_only(self):
         seen = {}
@@ -48,6 +70,10 @@ class RemoteServicesTest(unittest.TestCase):
                 for name in services:
                     self.assertNotIn(name, seen, f"{name} is on {machine} and {seen.get(name)}")
                     seen[name] = machine
+        for machine, services in workstation_services().items():
+            for name in services:
+                self.assertNotIn(name, seen, f"{name} is on {machine} and {seen.get(name)}")
+                seen[name] = machine
 
 
 if __name__ == "__main__":

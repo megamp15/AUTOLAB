@@ -36,9 +36,11 @@ It is one of three layers:
 
 **Banks are per project, not per agent:** `autolab`, `qnta`, `cosmos`, plus `mahir`
 for preferences that hold everywhere and `hermes` for Hermes's own chats. An agent
-working in a project uses that project's bank, whichever model it is.
+working in a project uses that project's bank, whichever model it is. The one
+exception is `paradigm`, which lives on its own instance, not on jwst.
 
-Paradigm Prints is a separate business and gets its own stack. It never writes here.
+Paradigm Prints is a separate business and gets its own instance: it never writes to
+jwst's. See [Paradigm instance](#paradigm-instance).
 
 ## How it runs
 
@@ -119,14 +121,74 @@ routed by path there, **not** by a file in each repository:
 ```
 
 Write absolute paths in the real file. A repository with no mapping gets its own
-`coding-agent::<repo>` bank. Paradigm Prints is switched off by path, so nothing
-from it is ever written. Check a repository with
+`coding-agent::<repo>` bank. Paradigm Prints is switched off by path here, so
+nothing from it is written to jwst; once its own instance is up, that entry is
+replaced by the one in [Paradigm instance](#paradigm-instance). Check a repository with
 `node ~/.hindsight/coding-agents/dist/status.js --repo <path>`.
+
+## Paradigm instance
+
+A second Hindsight, `hindsight-paradigm`, holds Paradigm Prints' memory and
+nothing else. It runs on the workstation `quasar`
+([workstations](workstations.md#what-runs-on-quasar)), configured by workflow
+`13`.
+
+```text
+ Mac                                         quasar (up while the desktop is on)
+ ~/Code/ParadigmPrints/* ── key P ─────────► hindsight-paradigm  :8122 API
+                                                                 :8121 page (passkey)
+                                              volume hindsight-paradigm-data
+ ~/Code/megamp15/* ──────── key L ─────────► jwst: hindsight (the lab's)
+```
+
+- **Separate in everything that holds data:** its own container, its own
+  volume (`hindsight-paradigm-data`), its own API key
+  (`/etc/autolab/hindsight-paradigm.env` on quasar, generated once). Not on
+  `hindsight-agents`, so Hermes cannot reach it.
+- **Shared:** the image, the limits and the model key. It extracts with the
+  same OpenCode Go key as the lab's (`/etc/autolab/hindsight-llm.env`, the
+  same secret through `13`).
+- **Names:** `hindsight-paradigm.lab.<zone>` (page, passkey) and
+  `hindsight-paradigm-api.lab.<zone>` (API, its key), routed by jwst's
+  Traefik. Both answer 502 while the desktop is off, and home and dash show
+  them red. No alert is raised: a desktop that sleeps is normal.
+- **Backups: none yet.** The volume is on the desktop's disk, which nothing
+  backs up. Losing it loses Paradigm's session memory, not its code or notes.
+
+Its key, once the first `13` apply has run:
+
+```sh
+ssh megamp15@quasar 'sudo grep TENANT_API_KEY /etc/autolab/hindsight-paradigm.env | cut -d= -f2'
+```
+
+On the Mac, route the Paradigm checkouts to it in
+`~/.hindsight/coding-agent.json`, replacing `"disabled": true` under `paths`.
+A `paths` entry overrides the server and the key for everything under that
+folder, and `mapPathToBank` names the bank (the plugin ignores a `bank` inside
+`paths`). Both match by prefix, so the parent folder covers every Paradigm
+repository; the rest of the file keeps pointing at jwst:
+
+```json
+"mapPathToBank": {
+  "/Users/<you>/Code/ParadigmPrints": "paradigm"
+},
+"paths": {
+  "/Users/<you>/Code/ParadigmPrints": {
+    "apiUrl": "https://hindsight-paradigm-api.lab.<zone>",
+    "apiToken": "<the key above>"
+  }
+}
+```
+
+The two entries join the ones already there; nothing else changes.
+
+Check with `node ~/.hindsight/coding-agents/dist/status.js --repo <a Paradigm repo>`.
 
 ## Backups
 
 The `hindsight-data` volume is on jwst's disk and in the nightly PBS backup of jwst.
-There is no separate database dump yet.
+There is no separate database dump yet. The Paradigm instance's volume is on
+quasar and has no backup (above).
 
 ## Checks
 

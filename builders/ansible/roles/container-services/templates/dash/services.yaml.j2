@@ -118,6 +118,27 @@
         description: Agent memory API
         siteMonitor: http://jwst.{{ tn }}:{{ autolab_services_ports.hindsight_api }}/health
 {% endif %}
+{# The workstation quasar: up while the desktop is on, a red dot while it is off. #}
+{% set ws = autolab_remote_services.quasar | default([]) %}
+{% if 'code-server' in ws %}
+    - Code server:
+        icon: mdi-microsoft-visual-studio-code
+        href: https://code-server.{{ lab }}
+        description: Editor, on the workstation
+        siteMonitor: http://quasar.{{ tn }}:{{ autolab_service_catalog['code-server'].port }}/healthz
+{% endif %}
+{% if 'hindsight-paradigm' in ws %}
+    - Hindsight Paradigm:
+        icon: mdi-brain
+        href: https://hindsight-paradigm.{{ lab }}
+        description: Paradigm Prints memory, on the workstation
+        siteMonitor: http://quasar.{{ tn }}:{{ autolab_service_catalog['hindsight-paradigm'].port }}/api/health
+    - Hindsight Paradigm API:
+        icon: mdi-api
+        href: https://hindsight-paradigm-api.{{ lab }}/docs
+        description: Paradigm Prints memory API
+        siteMonitor: http://quasar.{{ tn }}:{{ autolab_service_catalog['hindsight-paradigm-api'].port }}/health
+{% endif %}
     - Pi-hole:
         icon: pi-hole.png
         href: https://pihole.{{ lab }}/admin/

@@ -1,0 +1,15 @@
+{# Paradigm Prints' Hindsight, on the workstation quasar: a second container
+   with its own volume and its own key, so Paradigm's sessions never land in
+   the lab's memory and no lab agent can read them. Never on hindsight-agents:
+   Hermes does not reach it. Up while the desktop is on. The definition is
+   hindsight-service.yml.j2; docs/gitops/hindsight.md, "Paradigm instance". #}
+{% set hs = {
+  'service': 'hindsight-paradigm',
+  'worker_id': inventory_hostname,
+  'key_file': '/etc/autolab/hindsight-paradigm.env',
+  'volume': 'hindsight-paradigm-data',
+  'ui_port': autolab_services_ports.hindsight_paradigm,
+  'api_port': autolab_services_ports.hindsight_paradigm_api,
+  'agents': false,
+} %}
+{% include 'hindsight-service.yml.j2' %}

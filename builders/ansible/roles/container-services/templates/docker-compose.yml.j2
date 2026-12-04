@@ -12,7 +12,7 @@ services:
 {# Compose refuses a `volumes:` key with nothing under it, and a machine whose
    services bind host paths only (aurora) has nothing. A service that gains a
    named volume below is added to this list. #}
-{% set volume_owners = ['dockhand', 'registry', 'registry-ui', 'diun', 'adventurelog', 'forgejo', 'sure', 'karakeep', 'cosmos', 'novaflix', 'hindsight'] %}
+{% set volume_owners = ['dockhand', 'registry', 'registry-ui', 'diun', 'adventurelog', 'forgejo', 'sure', 'karakeep', 'cosmos', 'novaflix', 'hindsight', 'hindsight-paradigm'] %}
 {% if autolab_services_enabled | intersect(volume_owners) | length > 0 %}
 volumes:
 {% endif %}
@@ -54,6 +54,11 @@ volumes:
   # Hindsight's embedded Postgres: every memory. On jwst's disk, in the
   # nightly PBS backup of the VM. docs/gitops/hindsight.md.
   hindsight-data:
+{% endif %}
+{% if 'hindsight-paradigm' in autolab_services_enabled %}
+  # Paradigm Prints' memories, on the workstation's disk. No backup of its
+  # own yet: docs/gitops/hindsight.md, "Paradigm instance".
+  hindsight-paradigm-data:
 {% endif %}
 
 # Bridges besides the default, each there to keep something away from
