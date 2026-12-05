@@ -80,6 +80,8 @@ autolab_obs_transient_guest_names:
 # that they become background noise people learn to ignore.
 autolab_obs_alert_disk_pct: 85
 autolab_obs_alert_memory_pct: 90
+# The workstation quasar only (role="workstation"), over 15 minutes.
+autolab_obs_alert_workstation_cpu_pct: 90
 # A node's hottest core, sustained for ten minutes. These Intel CPUs throttle
 # near 100°C; a laptop node peaks around 90 during a build, which is normal.
 autolab_obs_alert_cpu_temp_c: 95

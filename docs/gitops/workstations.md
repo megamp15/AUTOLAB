@@ -26,7 +26,8 @@ Workstation**, and tagged `tag:autolab-ws` on the tailnet.
 | off | an outage | normal |
 | baseline | `harden.yml` | `workstation.yml`: base-linux, gitops-user, admin-users, motd |
 | Docker and container services | `05` `docker`, `services`, from the machines map | the same roles, in `workstation.yml`, from `autolab_builder` in the inventory |
-| monitored, backed up | yes | no |
+| monitored | yes: metrics, logs, every alert rule | yes: metrics, logs, threshold alerts (memory, disk, CPU, containers) only **while it is on**; nothing alerts when it is off |
+| backed up | yes | no: its code lives in git |
 
 Left out of the baseline, on purpose:
 
@@ -34,13 +35,47 @@ Left out of the baseline, on purpose:
 - **firewall** — WSL2 in its default NAT mode is not reachable from the LAN at
   all, and inbound traffic arrives only on `tailscale0`. ufw inside WSL2 is
   untested here.
-- **observability, updates-report** — a host that is off for a day would raise
-  "Updates report is stale" and agent alerts every night. Its code lives in git.
+- **updates-report** — a host that is off for a day would raise "Updates
+  report is stale" every night.
 - **reboot** — rebooting a WSL distro stops it, and nothing inside it brings it
   back; the desktop's keep-alive task does, at the next logon.
 
 Not in `linux_servers` because `05` deploys observability to `limit=all` on
 every merge and fails on any host it cannot reach.
+
+## Observability (since 2026-12-05)
+
+The owner wanted the workstation in Grafana and on ntfy like the rest of the
+lab, which reverses the earlier "no observability here" choice. The same
+`observability-agent` role a VM gets runs from `workstation.yml` (tag `obs`):
+Alloy ships host metrics, the journal and Docker's containers (cAdvisor) to
+jwst. It ships to `jwst` by name (`autolab_builder.observability.ship_to`),
+as the edge machines do, because the stack host is not in this inventory.
+
+Every series and log line carries `role="workstation"`
+(`autolab_obs_external_labels` in the inventory).
+
+| on | what happens |
+|---|---|
+| Grafana | quasar appears in *Autolab / Hosts* and *Containers* by itself (`label_values(node_uname_info, instance)`). Memory there is `MemAvailable`, so Linux's file cache is not counted as used. A monitor that shows "96% RAM" on quasar counts the cache. |
+| memory, root disk | the lab's rules (*Memory nearly exhausted*, *Root filesystem almost full*) cover it like any host |
+| CPU | *Workstation CPU busy for a long time*: above 90% for 15 minutes, `role="workstation"` only |
+| containers | *Container is restart-looping* and *Container has vanished* cover its Docker |
+| off | no alert. The rules above treat no data as OK; *Agent is not reporting* only reads Proxmox guests; *Container has vanished* needs cAdvisor up on that host; there is no updates report to go stale |
+
+A change to the agent applies with `13`, `tags=obs`, `confirm=check` then
+`apply`, while the desktop is on; `05 observability` never reaches it.
+
+## The Kanban board in code-server
+
+The *Kanban Markdown* extension keeps its board as plain files in the
+repository open in the editor: `.devtool/features/<status>/<card>.md`, one
+markdown file per card with YAML front matter (`id`, `status`: backlog, todo,
+in-progress, review, done; `priority`, `assignee`, `dueDate`, `labels`,
+`order`, `created`, `modified`) and the card's text under a heading. Claude
+Code, Codex and OpenCode read and edit those files like any other: moving a
+card is changing its `status` (and its folder). The board refreshes when a
+file changes.
 
 ## What runs on quasar
 
@@ -66,8 +101,8 @@ jwst's ingress, home and dash where to find them.
 
 **While the desktop is off** the name answers 502, and its row on home and
 its tile on dash are red. Nothing else happens: no alert rule reads those
-rows, and no probe on Prometheus looks at quasar, so a desktop that sleeps
-pages no one.
+rows, and no rule alerts on quasar's metrics stopping (see Observability), so
+a desktop that sleeps pages no one.
 
 Docker comes from the same `docker-host` role a VM uses. WSL has no UFW, so
 its DOCKER-USER rules are skipped (they are written into UFW's `after.rules`,

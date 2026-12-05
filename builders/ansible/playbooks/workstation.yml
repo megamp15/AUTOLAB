@@ -26,8 +26,12 @@
   #   inbound traffic arrives only on tailscale0; ufw inside WSL2 is untested.
   #   With no UFW, docker-host skips its DOCKER-USER rules (no after.rules),
   #   and the services bind to the tailnet address only, as everywhere.
-  # - observability, updates-report: a host that is off for a day would raise
-  #   "Updates report is stale" and agent alerts every night.
+  # - updates-report: a host that is off for a day would raise "Updates report
+  #   is stale" every night.
+  # The observability agent IS here (2026-12-05): host and container metrics
+  # and logs to jwst, labelled role="workstation". No rule alerts on it being
+  # off: "Agent is not reporting" only watches Proxmox guests, and the
+  # threshold rules have no data while it is off (docs/gitops/workstations.md).
   roles:
     - role: base-linux
       tags: [base, packages]
@@ -43,3 +47,5 @@
       tags: [docker]
     - role: container-services
       tags: [services]
+    - role: observability-agent
+      tags: [obs, agent]

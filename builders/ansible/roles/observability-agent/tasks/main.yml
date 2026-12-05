@@ -38,6 +38,13 @@
     dest: /usr/share/keyrings/grafana.asc
     mode: "0644"
 
+# deb822_repository needs python3-debian on the host. The VM template has it;
+# the workstation (stock Ubuntu WSL) did not, and the first run failed on it.
+- name: Install what the apt repository module needs
+  ansible.builtin.apt:
+    name: python3-debian
+    state: present
+
 # deb822 rather than the one-line format: apt_repository shells out to gpg or
 # apt-key, neither of which is present on a minimal Debian 13 image, and apt-key
 # is removed from modern Debian entirely. deb822_repository writes the sources

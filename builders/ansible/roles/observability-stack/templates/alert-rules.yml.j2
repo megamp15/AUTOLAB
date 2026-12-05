@@ -191,6 +191,46 @@ groups:
                     type: gt
                     params: [{{ autolab_obs_alert_memory_pct }}]
 
+      # The workstation quasar (role="workstation"): its CPU busy for a long
+      # stretch, usually a runaway build or an agent stuck in a loop. Only the
+      # workstation: a VM's long busy spells (a transcode on aurora) are its
+      # job. Memory and disk need no rule of their own; the two above cover
+      # every host, quasar included. Being switched off is not watched at
+      # all: no data means OK here, and "Agent is not reporting" only reads
+      # Proxmox guests. docs/gitops/workstations.md.
+      - uid: autolab-workstation-cpu-busy
+        title: Workstation CPU busy for a long time
+        condition: THRESHOLD
+        for: 15m
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: warning
+        annotations:
+          summary: "{% raw %}{{ $labels.instance }} CPU is {{ printf \{% endraw %}"%.0f\" $value }}% busy"
+          description: "Sustained for 15 minutes. Look for a runaway build or an agent in a loop: docker stats, then top, on the workstation."
+        data:
+          - refId: QUERY
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: autolab-prometheus
+            model:
+              refId: QUERY
+              instant: true
+              editorMode: code
+              expr: '100 - 100 * avg by (instance) (rate(node_cpu_seconds_total{mode="idle", role="workstation"}[5m]))'
+          - refId: THRESHOLD
+            datasourceUid: __expr__
+            model:
+              refId: THRESHOLD
+              type: threshold
+              expression: QUERY
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [{{ autolab_obs_alert_workstation_cpu_pct }}]
+
       # The hypervisors' own hardware. Warnings: heat slows a node rather than
       # stopping it. The CPU counts every time it slows itself for heat, so the
       # throttle rule needs no temperature threshold to be right; the heat rule

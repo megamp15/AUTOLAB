@@ -382,6 +382,7 @@ provisioned as files for the same reason dashboards are.
 | Agent is not reporting | Proxmox says the guest runs, but no node metrics arrive | 10m | critical |
 | Root filesystem almost full | `/` above `autolab_obs_alert_disk_pct` | 15m | warning |
 | Memory nearly exhausted | available memory below `autolab_obs_alert_memory_pct` | 15m | warning |
+| Workstation CPU busy for a long time | a `role="workstation"` host (quasar) above `autolab_obs_alert_workstation_cpu_pct` CPU; never fires while it is off — [workstations](./workstations.md#observability-since-2026-12-05) | 15m | warning |
 | Proxmox storage almost full | a PVE datastore above `autolab_obs_alert_pve_storage_pct` | 15m | warning |
 
 Thresholds are deliberately loose. An alert that fires routinely is one people
