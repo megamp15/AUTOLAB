@@ -51,9 +51,11 @@
       - {{ autolab_services_root }}/code-server/cache:/home/coder/.cache
       - {{ autolab_services_root }}/code-server/workspace:/home/coder/workspace
 {% if autolab_services_host_relays | length > 0 %}
-    # The host's relays (autolab_services_host_relays) at host.docker.internal.
+    # The host's relays (autolab_services_host_relays) at host.docker.internal:
+    # docker0's address, named outright: `host-gateway` resolved to "invalid IP"
+    # on quasar's Docker.
     extra_hosts:
-      - "host.docker.internal:host-gateway"
+      - "host.docker.internal:{{ ansible_facts.docker0.ipv4.address | default('172.17.0.1') }}"
 {% endif %}
     ports:
       - "{{ autolab_services_tailscale_ip }}:{{ autolab_services_ports.t3 }}:3773"
