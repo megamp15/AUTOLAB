@@ -564,6 +564,21 @@ autolab_obs_homepage_links:
     check:
       type: http
       target: "http://{{ autolab_tailscale_fqdn }}:{{ autolab_service_catalog['hindsight-api'].port }}/health"
+  # On the workstation quasar (autolab_remote_services), up while the desktop
+  # is on. Red on this page while it is off, and nothing else: no alert rule
+  # reads these rows, so a desktop that sleeps pages no one.
+  # docs/gitops/workstations.md.
+  - name: Code server
+    group: services
+    meta: editor · on the workstation
+    url: >-
+      {{ autolab_obs_lab_url.format(name='code-server', raw='http://quasar.' ~ autolab_tailscale_fqdn.split('.', 1)[1]
+         ~ ':' ~ autolab_service_catalog['code-server'].port) }}
+    icon: repo
+    enabled: "{{ 'code-server' in (autolab_remote_services | dict2items | map(attribute='value') | flatten) }}"
+    check:
+      type: http
+      target: "http://quasar.{{ autolab_tailscale_fqdn.split('.', 1)[1] }}:{{ autolab_service_catalog['code-server'].port }}/healthz"
   # Public, behind the passkey: the people who use it are not on the tailnet.
   # The check is the app's own port on the tailnet, so the row says whether
   # the app is up, not whether the tunnel is (the Pocket ID row says that).

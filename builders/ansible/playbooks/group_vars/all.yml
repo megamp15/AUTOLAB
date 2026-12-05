@@ -16,6 +16,10 @@
 autolab_remote_services:
   nebula: [adventurelog, forgejo, karakeep, sure]
   aurora: [jellyfin, sonarr, radarr, prowlarr, bazarr, sabnzbd, qbittorrent, lidarr, recyclarr, seerr, jellyfin-public]
+  # The workstation (inventories/workstations), up while the desktop is on.
+  # Its list is autolab_builder.services in that inventory; the test checks
+  # the two agree. Routed like any other: a 502 while the desktop is off.
+  quasar: [code-server]
 
 # Every container service the lab knows, what it listens on, and how a person
 # gets in:

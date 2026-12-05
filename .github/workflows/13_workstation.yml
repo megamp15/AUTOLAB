@@ -15,7 +15,7 @@ on:
         default: ''
         type: string
       tags:
-        description: Optional Ansible tags (base, packages, users, motd)
+        description: Optional Ansible tags (base, packages, users, motd, docker, services)
         required: false
         default: ''
         type: string

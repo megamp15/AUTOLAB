@@ -831,6 +831,32 @@
     - "{{ autolab_services_root }}/code-server/home/.local"
   when: "'code-server' in autolab_services_enabled"
 
+- name: Create the editor's workspaces
+  ansible.builtin.file:
+    path: "{{ autolab_services_root }}/code-server/workspace/{{ item.name }}"
+    state: directory
+    owner: megamp15
+    group: megamp15
+    mode: "0750"
+  loop: "{{ autolab_services_code_server_workspaces }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when: "'code-server' in autolab_services_enabled"
+
+# force: false — written the first time only; the editor owns it after that.
+- name: Write each workspace's folder list
+  ansible.builtin.copy:
+    dest: "{{ autolab_services_root }}/code-server/workspace/{{ item.name }}/{{ item.name }}.code-workspace"
+    content: "{{ {'folders': item.folders | map('community.general.dict_kv', 'path') | list, 'settings': {}} | to_nice_json }}\n"
+    owner: megamp15
+    group: megamp15
+    mode: "0640"
+    force: false
+  loop: "{{ autolab_services_code_server_workspaces }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when: "'code-server' in autolab_services_enabled"
+
 # The build context, root-owned: the operator's account can write the mounts
 # above but not the recipe for the image they run in.
 - name: Create the editor's build context

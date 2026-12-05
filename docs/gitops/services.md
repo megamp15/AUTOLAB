@@ -38,7 +38,7 @@ bump is a pull request.
 | `registry` | images built in CI, pushed and pulled inside the lab | 5000 |
 | `registry-ui` | seeing what is in the registry without curl | 8082 |
 | `diun` | a notification when a pinned image has a newer tag. Never updates anything | — |
-| `code-server` | browser-based VS Code. **Runs on no machine** since 2026-11-26 — see [below](#code-server) | 8443 when on |
+| `code-server` | on the workstation [quasar](workstations.md): browser-based VS Code, up while the desktop is on — see [below](#code-server) | 8443 |
 | `adventurelog` | on [nebula](nebula.md): a travel log that pulls its photos from Immich, Pocket ID sign-in — see [adventurelog](adventurelog.md) | 8098 |
 | `forgejo` | on [nebula](nebula.md): the lab's git host — mirrors of upstream and our forks, Pocket ID sign-in — see [forgejo](forgejo.md) | 8100 |
 | `karakeep` | on [nebula](nebula.md): bookmarks that fetch the page and the video and tag themselves, Pocket ID sign-in — see [karakeep](karakeep.md) | 8107 |
@@ -113,16 +113,15 @@ services host publishes the port, and the ingress host routes to it.
 
 ## code-server
 
-**Not running anywhere.** It left jwst on 2026-11-26: capped at 3 GB on a
-7.5 GB VM that also holds the observability stack, it filled its cap on
-opening. Editing now happens on the workstation, through VS Code's WSL and
-Remote-SSH extensions. The catalog entry, template and image build below are
-kept, so turning it back on is one name in a machine's `builder.services`;
-home and dash list it again in the same change (`scripts/test_every_page_is_listed.py`
-exempts it only while it runs nowhere). jwst's old state under
+**On the workstation quasar**, up while the desktop is on
+([workstations](workstations.md#what-runs-on-quasar)). It left jwst on
+2026-11-26: capped at 3 GB on a 7.5 GB VM that also holds the observability
+stack, it filled its cap on opening. On quasar it has 8 GB and 8 threads (host
+variables in the workstations inventory), and a `paradigm-prints` workspace
+made by the run, with its clones made by hand. jwst's old state under
 `/opt/autolab/services/code-server` is left on disk, not deleted.
 
-What follows describes it as it ran on jwst.
+What follows holds wherever it runs; the limits named are jwst's defaults.
 
 **code-server is intentionally different from Dockhand.** It is reached at
 `code-server.lab.<zone>` through the tailnet-only Traefik listener and Pocket ID
@@ -140,7 +139,7 @@ hostname. It deliberately has no Docker socket and does not mount the host's
 `/home`: browser editing should not grant daemon control or expose the
 operator's real home directory.
 
-**The editor's image is built on jwst, not pulled.** The role writes
+**The editor's image is built on its host, not pulled.** The role writes
 `code-server/build/Dockerfile` from the stock image plus the tools that should
 survive a rebuild: `gh`, Node, the Claude Code, Codex, opencode and pi agent
 CLIs, Chromium with a virtual display for the ChromeX browser extension. The
@@ -149,15 +148,21 @@ image's tag is a hash of that build context, so a version bump in
 Installing from the terminal still works, but lasts only until the container is
 recreated; anything worth keeping belongs in the Dockerfile. Extensions follow
 the same rule through `autolab_services_code_server_extensions`, installed from
-Open VSX by pinned version. The container is capped at 3 GB and 3 of jwst's 4
-cores, because jwst also runs the observability stack: the editor is what gets
-slowed or killed, never the thing that says why.
+Open VSX by pinned version. By default the container is capped at 3 GB and 3
+cores, sized for jwst, which also runs the observability stack: the editor is
+what gets slowed or killed, never the thing that says why. A host gives it more
+with `autolab_services_code_server_memory` and `_cpus`.
+
+**Workspaces.** `autolab_services_code_server_workspaces`, per host, makes a
+folder under the workspace and a `<name>.code-workspace` listing its folders,
+written once and then left to the editor. The run clones nothing: it holds no
+GitHub login.
 
 **Agents can read Grafana.** The image carries
 [mcp-grafana](https://github.com/grafana/mcp-grafana), and the container's
 environment has `GRAFANA_URL` and `GRAFANA_SERVICE_ACCOUNT_TOKEN` from
 `/etc/autolab/grafana-agent.env`, which the observability role writes on the
-Grafana host: a **Viewer** service account, `autolab-agent`. An agent can
+Grafana host (jwst; on quasar the file is absent and the variables are unset): a **Viewer** service account, `autolab-agent`. An agent can
 search dashboards, run PromQL and LogQL, and read alert rules and their state,
 and change nothing; dashboard changes go through `grafana/dashboards` in git.
 Register it once per agent, from the agent's terminal:

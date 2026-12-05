@@ -25,6 +25,7 @@ Workstation**, and tagged `tag:autolab-ws` on the tailnet.
 | configured by | `05`, on merge for observability | `13`, dispatched by hand while it is on |
 | off | an outage | normal |
 | baseline | `harden.yml` | `workstation.yml`: base-linux, gitops-user, admin-users, motd |
+| Docker and container services | `05` `docker`, `services`, from the machines map | the same roles, in `workstation.yml`, from `autolab_builder` in the inventory |
 | monitored, backed up | yes | no |
 
 Left out of the baseline, on purpose:
@@ -40,6 +41,62 @@ Left out of the baseline, on purpose:
 
 Not in `linux_servers` because `05` deploys observability to `limit=all` on
 every merge and fails on any host it cannot reach.
+
+## What runs on quasar
+
+```text
+ browser ── code-server.lab.<zone> ── Traefik on jwst (passkey) ── tailnet ──┐
+                                                                            ▼
+ quasar ─ Docker ─ code-server  :8443  workspace/paradigm-prints/
+```
+
+| service | what | see |
+|---|---|---|
+| `code-server` | browser VS Code, 8 GB and 8 threads of the desktop | [services](services.md#code-server) |
+
+Paradigm Prints' own services (its Hindsight, its Hermes) do **not** run here:
+they run on Paradigm's own infrastructure, a separate WSL distro on the same
+desktop managed by `paradigmprints/infra`. quasar only holds checkouts of
+Paradigm repositories in the editor, as it would any repository.
+
+Its services are declared twice, and `scripts/test_remote_services.py` keeps the two
+equal: `autolab_builder.services` in the workstations inventory says what the
+workstation runs, and `autolab_remote_services` in `group_vars/all.yml` tells
+jwst's ingress, home and dash where to find them.
+
+**While the desktop is off** the name answers 502, and its row on home and
+its tile on dash are red. Nothing else happens: no alert rule reads those
+rows, and no probe on Prometheus looks at quasar, so a desktop that sleeps
+pages no one.
+
+Docker comes from the same `docker-host` role a VM uses. WSL has no UFW, so
+its DOCKER-USER rules are skipped (they are written into UFW's `after.rules`,
+which does not exist here); the services publish on the tailnet address only,
+as everywhere, and WSL's NAT keeps the LAN out.
+
+To apply: workflow `13`, `tags=docker,services` (or none for everything),
+`confirm=check`, then `apply`, while the desktop is on. Then `05`,
+`playbook: ingress`, `environment: lab`, for the names.
+
+### The paradigm-prints workspace
+
+The run makes `workspace/paradigm-prints/` and a
+`paradigm-prints.code-workspace` listing `printing_website` and
+`paradigm-vault`. The clones are made by hand, once, because the run holds no
+GitHub login. In code-server's terminal:
+
+```sh
+gh auth login                 # GitHub.com, HTTPS, log in with a browser
+gh auth setup-git
+cd ~/workspace/paradigm-prints
+gh repo clone paradigmprints/printing_website
+gh repo clone paradigmprints/paradigm-vault
+```
+
+Then File → Open Workspace from File →
+`~/workspace/paradigm-prints/paradigm-prints.code-workspace`. The login lives
+in the mounted home (`/opt/autolab/services/code-server/home`), so it
+survives the container being rebuilt.
 
 ## Access
 

@@ -38,7 +38,8 @@ It is one of three layers:
 for preferences that hold everywhere and `hermes` for Hermes's own chats. An agent
 working in a project uses that project's bank, whichever model it is.
 
-Paradigm Prints is a separate business and gets its own stack. It never writes here.
+Paradigm Prints is a separate business: its Hindsight runs on Paradigm's own
+infrastructure (`paradigmprints/infra`), never on jwst. It never writes here.
 
 ## How it runs
 
