@@ -64,6 +64,13 @@ equal: `autolab_builder.services` in the workstations inventory says what the
 workstation runs, and `autolab_remote_services` in `group_vars/all.yml` tells
 jwst's ingress, home and dash where to find them.
 
+**On home** quasar has its own row under "workstations" (on while
+code-server's health path answers), and the Architecture tab draws its
+desktop, mahir-pc, beside the Proxmox nodes with a tailnet wire only. Paradigm's
+distro is shown there too, as a tenant row ("not watched": jwst cannot reach
+Paradigm's tailnet) and a dashed block on the desktop, because it shares the
+desktop with quasar. Both come from `autolab_obs_homepage_workstations`.
+
 **While the desktop is off** the name answers 502, and its row on home and
 its tile on dash are red. Nothing else happens: no alert rule reads those
 rows, and no probe on Prometheus looks at quasar, so a desktop that sleeps

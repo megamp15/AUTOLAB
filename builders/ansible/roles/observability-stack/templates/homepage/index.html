@@ -35,6 +35,9 @@
   .row .name { font-size:13.5px; letter-spacing:.02em; flex:1 1 auto; min-width:0; }
   .row .meta { font-family:'IBM Plex Mono',monospace; font-size:11px; letter-spacing:.14em; opacity:.75; white-space:nowrap; }
   .row .dot { width:5px; height:5px; border-radius:50%; flex:none; border:1px solid currentColor; }
+  .row .dot.unwatched { border-style:dashed; opacity:.6; }
+  .row.row-static { cursor:default; }
+  .row.row-static:hover { padding-left:2px; }
   .row .line { position:absolute; left:0; right:0; bottom:0; height:1px; background:currentColor; opacity:.35; }
   .feed { display:flex; gap:14px; font-family:'IBM Plex Mono',monospace; font-size:11px; line-height:1.6; }
   /* Seventeen rows is past the point where a flat list can be scanned. The
@@ -203,6 +206,9 @@
   .a-vm { padding:9px 10px; background:color-mix(in srgb,var(--sg-bg) 94%,transparent); }
   .a-vm::before { display:none; }
   .a-off { opacity:.5; }
+  /* Something on the lab's hardware that the lab does not run (a tenant's
+     workstation distro): dashed, no corner marks, nothing to open. */
+  .a-vm.a-external { border-style:dashed; }
   .a-title { display:flex; align-items:center; gap:8px; font-size:14px; font-weight:500; letter-spacing:.02em; }
   .a-node > .a-head .a-title, .a-door .a-title { font-size:17px; }
   .a-sub { font-size:11px; opacity:.72; margin-top:2px; }
@@ -461,7 +467,13 @@
       a.querySelector('.name').textContent = r.name;
       a.querySelector('.meta').textContent = r.meta || '';
       a.querySelector('.access').textContent = r.access || 'Access not reported';
-      a.querySelector('.dot').title = r.up ? 'Reachable' : 'Not reachable';
+      // up null: the lab does not watch it (a tenant's workstation distro).
+      // A dashed outline, so it reads neither as up nor as down.
+      const dotEl = a.querySelector('.dot');
+      dotEl.title = r.up == null ? 'Not watched from the lab' : r.up ? 'Reachable' : 'Not reachable';
+      if (r.up == null) dotEl.classList.add('unwatched');
+      // A row with nowhere to go (a workstation) is not a link.
+      if (!r.url || r.url === '#') { a.removeAttribute('href'); a.classList.add('row-static'); }
       return a;
   }
 
@@ -612,12 +624,18 @@
       registry: () => labUrl('registry-ui'), 'registry-ui': () => labUrl('registry-ui'), dash: () => labUrl('dash'),
       qr: () => pubUrl('qr'), 'novaflix-gateway': () => pubUrl('novaflix'), 'novaflix-server': () => pubUrl('novaflix'), 'novaflix-admin': () => labUrl('novaflix-admin'), hermes: () => labUrl('hermes'), hindsight: () => labUrl('hindsight'), adventurelog: () => labUrl('adventurelog'), forgejo: () => labUrl('forgejo'), karakeep: () => labUrl('karakeep'), sure: () => labUrl('sure'), cosmos: () => labUrl('cosmos'), jellyfin: () => labUrl('jellyfin'), prowlarr: () => labUrl('prowlarr'), sonarr: () => labUrl('sonarr'), radarr: () => labUrl('radarr'), bazarr: () => labUrl('bazarr'), sabnzbd: () => labUrl('sabnzbd'), qbittorrent: () => labUrl('qbittorrent'), gluetun: () => labUrl('qbittorrent'), lidarr: () => labUrl('lidarr'), seerr: () => labUrl('seerr'), pihole: () => byName['Pi-hole'], 'pocket-id': () => pubUrl('auth') };
     const link = { byName, labUrl, pubUrl, ctr: name => (CTR_APPS[name] || (() => ''))() || '' };
-    return { op, nodes, hosts, ctrs, rowBy, link, labNames: [...new Set(labNames)], publicNames: [...new Set(publicNames)] };
+    // Workstations: WSL distros on a desktop, grouped by the desktop they run
+    // on. They come from the status rows (the collector's "workstations"), not
+    // from Proxmox.
+    const workstations = {};
+    state.rows.filter(r => r.host && (r.group === 'workstations' || r.tenant)).forEach(r => (workstations[r.host] = workstations[r.host] || []).push(r));
+    return { op, nodes, hosts, ctrs, rowBy, link, workstations, labNames: [...new Set(labNames)], publicNames: [...new Set(publicNames)] };
   }
 
   function archSignature(m) {
     return JSON.stringify([arch.showAll, m.nodes.map(n => [n.name, n.available, !!n.hardware, n.own.map(g => g.name + g.status), n.tenants.map(g => g.name + g.status), n.pools.map(p => p.name)]),
-      Object.entries(m.ctrs).map(([h, cs]) => [h, cs.map(c => c.name)]), m.labNames, m.publicNames]);
+      Object.entries(m.ctrs).map(([h, cs]) => [h, cs.map(c => c.name)]), m.labNames, m.publicNames,
+      Object.entries(m.workstations).map(([h, ws]) => [h, ws.map(w => w.name)])]);
   }
 
   // One small helper per kind of thing on the page. `live` marks a node whose
@@ -710,6 +728,44 @@
     if (!n.own.length && !n.tenants.length) vms.append(mk('div', 'a-sub', 'No guests shown.'));
     c.append(vms);
     if (n.hidden) c.append(mk('div', 'a-foot mono', `+${n.hidden} templates / unmanaged`));
+    return c;
+  }
+
+  // A desktop that hosts workstation distros. Not a Proxmox node: no bars, no
+  // backups, no metrics; its dot is on while one of the lab's distros answers.
+  // A tenant's distro sits in its own block, dashed like anything the lab does
+  // not run, with no links into it.
+  function wsVmCard(r, m) {
+    const key = 'wsvm-' + r.name;
+    const c = card('a-vm' + (r.tenant ? ' a-external' : ''), key);
+    c.append(cardHead(r.name, r.tenant ? 'tenant · ' + r.tenant.toLowerCase() : 'workstation · WSL2', key));
+    const spec = mk('div', 'a-spec mono');
+    spec.append(mk('span', undefined, r.tenant ? 'own tailnet' : 'tag:autolab-ws'), live(mk('span'), key + ':up'));
+    c.append(spec);
+    const runs = r.runs || [];
+    if (runs.length) {
+      const chips = mk('div', 'a-chips');
+      runs.forEach(x => chips.append(r.tenant ? chip(x) : chip(x, '', m.link.ctr(x))));
+      c.append(chips);
+    }
+    if (r.repo) c.append(mk('div', 'a-foot mono', 'managed by ' + r.repo + ', not here'));
+    return c;
+  }
+  function wsHostCard(host, list, m) {
+    const c = card('a-node a-ws', 'ws-' + host);
+    c.append(cardHead(host, 'desktop · Windows · WSL2 distros', 'ws-' + host));
+    c.append(mk('div', 'a-spec mono', 'in the lab while the desktop is on'));
+    const vms = mk('div', 'a-vms');
+    list.filter(r => !r.tenant).forEach(r => vms.append(wsVmCard(r, m)));
+    const tenants = list.filter(r => r.tenant);
+    [...new Set(tenants.map(r => r.tenant))].forEach(name => {
+      const t = mk('div', 'a-tenant');
+      t.append(mk('div', 'a-tenant-label mono', 'tenant · ' + name.toLowerCase() + ' · own tailnet'));
+      const grid = mk('div', 'a-tenant-grid');
+      tenants.filter(r => r.tenant === name).forEach(r => grid.append(wsVmCard(r, m)));
+      t.append(grid); vms.append(t);
+    });
+    c.append(vms);
     return c;
   }
 
@@ -808,9 +864,17 @@
     // Compute.
     const nodesRow = mk('div', 'a-row a-row-nodes');
     m.nodes.forEach(n => nodesRow.append(nodeCard(n, m)));
+    const wsHosts = Object.entries(m.workstations);
+    wsHosts.forEach(([host, list]) => nodesRow.append(wsHostCard(host, list, m)));
     // A node with more guests gets a wider column, so on a wide layout its
     // VMs sit side by side instead of making one column tall.
-    nodesRow.style.gridTemplateColumns = m.nodes.map(n => `minmax(0,${(1 + 0.6 * (n.own.length + n.tenants.length)).toFixed(1)}fr)`).join(' ');
+    const nodeWeights = m.nodes.map(n => 1 + 0.6 * (n.own.length + n.tenants.length));
+    // A desktop's weight is what fits its tenant block (dashed card inside a
+    // dashed box) at the narrowest layout without spilling.
+    const wsWeights = wsHosts.map(() => 2.2);
+    nodesRow.style.gridTemplateColumns = [...nodeWeights, ...wsWeights].map(w => `minmax(0,${w.toFixed(1)}fr)`).join(' ');
+    // layoutFor widens the drawing by this much, so the nodes keep their width.
+    arch.wsShare = wsWeights.reduce((a, b) => a + b, 0) / (nodeWeights.reduce((a, b) => a + b, 0) || 1);
     canvas.append(nodesRow);
 
     // Data and signals.
@@ -867,6 +931,12 @@
     // guests belong to another tenant. Stop at the host boundary: this is
     // not a connection into the tenant's own tailnet.
     const targets = nodes.map(node => ({ v: node, n: node }));
+    // A workstation desktop gets the tailnet wire (horizon reaches code-server
+    // on it) and nothing else: it has no backups and sends no metrics.
+    const desks = [...canvas.querySelectorAll('[data-wire^="ws-"]')].map(pos);
+    desks.forEach(w => targets.push({ v: w, n: w }));
+    // The right-hand gutter clears every card in the row, desktops included.
+    const rowR = Math.max(...nodes.map(n => n.r), ...desks.map(d => d.r));
     const nodesT = Math.min(...nodes.map(n => n.y)), nodesB = Math.max(...nodes.map(n => n.b));
     const routes = [];
     if (internet) {
@@ -877,7 +947,7 @@
     }
     if (canvas.classList.contains('a-land')) {
       const gL = (Math.max(cf.r, ts.r, door.r) + Math.min(...nodes.map(n => n.x))) / 2;
-      const gR = (Math.max(...nodes.map(n => n.r)) + Math.min(bk.x, nas.x, obs.x)) / 2;
+      const gR = (rowR + Math.min(bk.x, nas.x, obs.x)) / 2;
       const busTop = nodesT - 26, busB = nodesB + 22;
       routes.push(['public', [[cf.cx - 24, cf.b], [cf.cx - 24, door.y]]]);
       routes.push(['tailnet', [[ts.cx + 24, ts.y], [ts.cx + 24, door.b]]]);
@@ -1008,6 +1078,14 @@
         (m.ctrs[g.name] || []).forEach(x => txt('ctr-' + g.name + '-' + x.name, ' ' + fmtM(x.mem)));
       });
     });
+    Object.entries(m.workstations).forEach(([host, list]) => {
+      list.forEach(r => {
+        up('wsvm-' + r.name, r.up);
+        txt('wsvm-' + r.name + ':up', r.up == null ? 'not watched' : r.up ? 'on' : 'off');
+      });
+      const own = list.filter(r => !r.tenant);
+      up('ws-' + host, own.some(r => r.up) ? true : own.some(r => r.up === false) ? false : null);
+    });
     const row = n => m.rowBy(n);
     up('cf', (row('Pocket ID') || {}).up);
     up('ts', m.nodes.some(n => n.available));
@@ -1039,7 +1117,12 @@
   function layoutFor(vw, vh) {
     const iw = window.innerWidth;
     const land = vw / vh > 1.5;
-    return { land, w: land ? (iw >= 1800 ? 2200 : 2000) : (iw >= 1400 ? 1600 : 1400) };
+    const base = land ? (iw >= 1800 ? 2200 : 2000) : (iw >= 1400 ? 1600 : 1400);
+    // A workstation desktop is an extra column in the nodes row. Widen the
+    // drawing by its share instead of squeezing the Proxmox nodes, whose
+    // container chips need the width they had (the map matrix checks it).
+    // Landscape gives the nodes 4.2 of 6.2 columns; stacked, the whole width.
+    return { land, w: Math.round(base * (1 + (arch.wsShare || 0) * (land ? 4.2 / 6.2 : 1))) };
   }
   // transform: scale(), not CSS zoom. CSS zoom reflows text at each size:
   // zoomed out it hits the browsers' minimum font size (about 9px in Safari)
