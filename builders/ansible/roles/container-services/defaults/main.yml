@@ -548,7 +548,7 @@ autolab_services_code_server_extensions:
   - ms-azuretools.vscode-containers@2.4.5
   # Data, documents, previews
   - dbcode.dbcode@1.38.7
-  - rangav.vscode-thunder-client@2.41.3
+  - rangav.vscode-thunder-client@3.2.7
   - mechatroner.rainbow-csv@3.24.1
   - AykutSarac.jsoncrack-vscode@5.1.0
   - cweijan.vscode-office@4.2.0
