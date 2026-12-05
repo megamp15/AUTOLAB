@@ -76,6 +76,32 @@ list; they need no edit. What does:
 | its page | `docs/gitops/<machine>.md` when it hosts more than one thing |
 | the vocabulary | `CONTEXT.md`, when the change adds a term |
 
+## Surfaces of a workstation
+
+A workstation (`docs/gitops/workstations.md`) is not a Proxmox guest, so
+nothing builds its rows for it. quasar was added (#413) without most of
+these and was missing from home until the next change; all of them, every
+time:
+
+| surface | where |
+|---|---|
+| the inventory | `builders/ansible/inventories/workstations/hosts.yml` (its `autolab_builder` when it runs services) |
+| configured by | workflow `13`, `playbooks/workstation.yml`, dispatched by hand while it is on |
+| what the lab is told it runs | `autolab_remote_services.<name>` in `builders/ansible/playbooks/group_vars/all.yml` |
+| home: its Machines row and the Architecture card of its desktop | `autolab_obs_homepage_workstations` in `builders/ansible/roles/observability-stack/defaults/main.yml`; a `check` jwst can reach, or none for "not watched" |
+| its name | `docs/gitops/naming.md` |
+| its page | `docs/gitops/workstations.md` |
+
+**A tenant's distro on the same desktop** (Paradigm Prints' `paradigm-ws` on
+mahir-pc) is listed too, as a row under "tenant machines" and a dashed block on
+the desktop's card: `tenant:` and `repo:` on its entry, no `check` unless jwst
+can reach it without a policy change, and nothing of the tenant's linked from
+home. It is managed in its own repository; this one only shows that it is
+there, because it shares the desktop's memory and network with the lab's
+distro.
+
+No alert rule reads a workstation row: a desktop that is off is normal.
+
 ## To deploy, in order
 
 - A machines-map change: `03` plan, then `04` apply, before `05` sees it.

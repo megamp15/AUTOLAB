@@ -255,6 +255,40 @@ autolab_obs_homepage_node_links: >-
   {%- endfor -%}
   {{ rows }}
 
+# Workstations: WSL distros on the owner's desktop, mahir-pc. They are not
+# Proxmox guests, so the status collector adds their machine rows from here,
+# beside the guests, and the Architecture tab draws mahir-pc from it. Up while
+# the desktop is on; no alert rule reads these rows, so a desktop that sleeps
+# pages no one. docs/gitops/workstations.md.
+#   check:  how jwst sees it is on; without one the row says "not watched".
+#   tenant: the row goes under "tenant machines" and the map marks it as that
+#           tenant's, managed outside this repository.
+autolab_obs_homepage_workstations:
+  - name: quasar
+    host: mahir-pc
+    meta: WSL on mahir-pc
+    runs: [code-server]
+    access: Tailscale SSH
+    # code-server's health path: the one thing on quasar jwst already reaches.
+    check:
+      type: http
+      target: "http://quasar.{{ autolab_tailscale_fqdn.split('.', 1)[1] }}:{{ autolab_service_catalog['code-server'].port }}/healthz"
+  # Paradigm Prints' own distro on the same desktop: its own tailnet, managed
+  # by paradigmprints/infra, not here. It is shared into the owner's personal
+  # account, not to tagged machines, so jwst cannot reach it (checked
+  # 2026-12-05) and nothing here may change that. Hence no check: the row says
+  # "not watched" rather than borrowing quasar's state. Nothing of Paradigm's
+  # is linked from this page.
+  - name: paradigm-ws
+    host: mahir-pc
+    tenant: Paradigm Prints
+    # Short: the row's meta shares a line with the name, access and dot. What
+    # it runs and where is on the Architecture tab.
+    meta: Paradigm Prints
+    runs: [Hindsight, Hermes]
+    repo: paradigmprints/infra
+    access: Paradigm's tailnet
+
 autolab_obs_homepage_links:
   - name: Backup Server
     group: infrastructure

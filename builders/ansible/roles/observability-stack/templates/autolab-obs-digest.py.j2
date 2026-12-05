@@ -342,15 +342,17 @@ def write_status(path):
         # and get their own section, so the lab's machines are not buried.
         def is_tenant(g):
             return any(t.startswith("tenant-") for t in str(g.get("tags", "")).split(";"))
+        guest_rows = []
         for node, g in sorted(guests_everywhere(), key=lambda ng: (is_tenant(ng[1]), ng[0]["name"], ng[1]["vmid"])):
             running = g.get("status") == "running"
             meta = "running" if running else g.get("status", "?")
             if g["vmid"] in newest:
                 meta += " · backup " + age(newest[g["vmid"]])[0]
-            rows.append({"name": g["name"], "meta": meta, "icon": "tenant" if is_tenant(g) else "guest",
+            guest_rows.append({"name": g["name"], "meta": meta, "icon": "tenant" if is_tenant(g) else "guest",
                          "group": "tenant machines" if is_tenant(g) else "machines",
                          "url": f"{node['ui']}/#v1:0:=qemu%2F{g['vmid']}", "up": running,
                          "access": link_access(node["ui"], conf)})
+        rows.extend(guest_rows)
         # A line per node once there is more than one, named, since each node
         # runs its own job.
         for node in NODES:
@@ -369,6 +371,24 @@ def write_status(path):
                              "text": who + ("backup OK" if ok else "backup FAILED: " + str(last.get("status"))) + f" · {(last['endtime'] - last['starttime']) / 60:.0f} min"})
     except Exception as e:  # noqa: BLE001
         feed.append({"time": "--:--", "text": f"proxmox: {type(e).__name__}"})
+    # Workstations (conf "workstations"): WSL distros on a desktop, not Proxmox
+    # guests. The lab's own go in their own group right after its machines; a
+    # tenant's go after the tenant machines. up is None ("not watched") when
+    # the row has no check. No alert rule reads these rows.
+    ws_rows = []
+    for w in conf.get("workstations", []):
+        tenant = w.get("tenant")
+        up = probe(w["check"]) if w.get("check") else None
+        state = "not watched" if up is None else ("on" if up else "off")
+        ws_rows.append({"name": w["name"], "meta": f"{w.get('meta', '')} · {state}", "url": "#",
+                        "icon": "tenant" if tenant else "guest", "host": w.get("host", ""),
+                        "tenant": tenant or "", "runs": w.get("runs", []), "repo": w.get("repo", ""),
+                        "group": "tenant machines" if tenant else "workstations",
+                        "up": up, "access": w.get("access", "")})
+    if ws_rows:
+        last = max((i for i, r in enumerate(rows) if r.get("group") == "machines"), default=len(rows) - 1)
+        rows[last + 1:last + 1] = [r for r in ws_rows if r["group"] == "workstations"]
+        rows.extend(r for r in ws_rows if r["group"] != "workstations")
     try:
         firing = [a for a in get(f"{GRAFANA}/api/prometheus/grafana/api/v1/alerts", GRAFANA_HEADERS)["data"]["alerts"] if a["state"] == "Alerting"]
         if firing:
