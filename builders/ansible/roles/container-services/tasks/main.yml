@@ -760,7 +760,7 @@
     owner: root
     group: root
     mode: "0755"
-  when: autolab_services_apps | length > 0 or autolab_services_hindsight_any | length > 0
+  when: autolab_services_apps | length > 0 or 'hindsight' in autolab_services_enabled
 
 - name: Generate each app's credentials once
   ansible.builtin.command:
@@ -772,7 +772,7 @@
     label: "{{ item.service }}"
   no_log: true
   vars:
-    _credential_services: "{{ autolab_services_apps + autolab_services_hindsight_any }}"
+    _credential_services: "{{ autolab_services_apps + (['hindsight'] if 'hindsight' in autolab_services_enabled else []) }}"
 
 - name: Write each app's Pocket ID client
   ansible.builtin.template:
@@ -809,7 +809,7 @@
     mode: "0600"
   no_log: true
   notify: Restart the services stack
-  when: autolab_services_hindsight_any | length > 0
+  when: "'hindsight' in autolab_services_enabled"
 
 - name: Create code-server persistent state and workspace
   ansible.builtin.file:

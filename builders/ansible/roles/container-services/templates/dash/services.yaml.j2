@@ -127,18 +127,6 @@
         description: Editor, on the workstation
         siteMonitor: http://quasar.{{ tn }}:{{ autolab_service_catalog['code-server'].port }}/healthz
 {% endif %}
-{% if 'hindsight-paradigm' in ws %}
-    - Hindsight Paradigm:
-        icon: mdi-brain
-        href: https://hindsight-paradigm.{{ lab }}
-        description: Paradigm Prints memory, on the workstation
-        siteMonitor: http://quasar.{{ tn }}:{{ autolab_service_catalog['hindsight-paradigm'].port }}/api/health
-    - Hindsight Paradigm API:
-        icon: mdi-api
-        href: https://hindsight-paradigm-api.{{ lab }}/docs
-        description: Paradigm Prints memory API
-        siteMonitor: http://quasar.{{ tn }}:{{ autolab_service_catalog['hindsight-paradigm-api'].port }}/health
-{% endif %}
     - Pi-hole:
         icon: pi-hole.png
         href: https://pihole.{{ lab }}/admin/

@@ -62,7 +62,6 @@ bump is a pull request.
 | `novaflix-admin` | the same app's account management, which the public gateway does not answer; tailnet-only behind the passkey — see [novaflix](novaflix.md) | 8109 |
 | `hermes` | the owner's agent on WhatsApp, working in a checkout of the notes vault; the port is its dashboard — see [hermes](hermes.md) | 8106 |
 | `hindsight` | shared memory for the owner's agents, one bank per project; 8119 is the control plane behind the passkey, 8120 the API agents call with its key — see [hindsight](hindsight.md) | 8119, 8120 |
-| `hindsight-paradigm` | on the workstation [quasar](workstations.md): a second Hindsight for Paradigm Prints alone, its own container, volume and key; up while the desktop is on — see [hindsight](hindsight.md#paradigm-instance) | 8121, 8122 |
 
 ## Where they are reachable
 

@@ -579,30 +579,6 @@ autolab_obs_homepage_links:
     check:
       type: http
       target: "http://quasar.{{ autolab_tailscale_fqdn.split('.', 1)[1] }}:{{ autolab_service_catalog['code-server'].port }}/healthz"
-  # Paradigm Prints' own Hindsight, separate from the lab's above.
-  # docs/gitops/hindsight.md, "Paradigm instance".
-  - name: Hindsight Paradigm
-    group: services
-    meta: Paradigm Prints memory · on the workstation
-    url: >-
-      {{ autolab_obs_lab_url.format(name='hindsight-paradigm', raw='http://quasar.' ~ autolab_tailscale_fqdn.split('.', 1)[1]
-         ~ ':' ~ autolab_service_catalog['hindsight-paradigm'].port) }}
-    icon: logs
-    enabled: "{{ 'hindsight-paradigm' in (autolab_remote_services | dict2items | map(attribute='value') | flatten) }}"
-    check:
-      type: http
-      target: "http://quasar.{{ autolab_tailscale_fqdn.split('.', 1)[1] }}:{{ autolab_service_catalog['hindsight-paradigm'].port }}/api/health"
-  - name: Hindsight Paradigm API
-    group: services
-    meta: Paradigm Prints memory API
-    url: >-
-      {{ autolab_obs_lab_url.format(name='hindsight-paradigm-api', raw='http://quasar.' ~ autolab_tailscale_fqdn.split('.', 1)[1]
-         ~ ':' ~ autolab_service_catalog['hindsight-paradigm-api'].port) }}
-    icon: logs
-    enabled: "{{ 'hindsight-paradigm' in (autolab_remote_services | dict2items | map(attribute='value') | flatten) }}"
-    check:
-      type: http
-      target: "http://quasar.{{ autolab_tailscale_fqdn.split('.', 1)[1] }}:{{ autolab_service_catalog['hindsight-paradigm-api'].port }}/health"
   # Public, behind the passkey: the people who use it are not on the tailnet.
   # The check is the app's own port on the tailnet, so the row says whether
   # the app is up, not whether the tunnel is (the Pocket ID row says that).

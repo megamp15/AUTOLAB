@@ -149,10 +149,10 @@ guests produce; revisit when a tenant's data grows.
 ## Things that will mislead you
 
 - **The workstation quasar is in no backup.** It is not a guest, so the
-  vzdump job never sees it. Its code lives in git; the one piece of state
-  there is the Paradigm Hindsight volume `hindsight-paradigm-data`, which is
-  session memory and has no copy — see
-  [hindsight](./hindsight.md#paradigm-instance).
+  vzdump job never sees it. Its code lives in git, pushed from there; the
+  editor's settings and logins under `/opt/autolab/services/code-server/`
+  have no copy and are made again by hand — see
+  [workstations](./workstations.md).
 
 - **ark must not be in its own backup job.** Snapshot mode freezes the
   guest's filesystems through the agent; a frozen PBS cannot accept the

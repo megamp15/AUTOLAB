@@ -244,8 +244,6 @@ autolab_services_ports:
   hermes: "{{ autolab_service_catalog.hermes.port }}"
   hindsight: "{{ autolab_service_catalog.hindsight.port }}"
   hindsight_api: "{{ autolab_service_catalog['hindsight-api'].port }}"
-  hindsight_paradigm: "{{ autolab_service_catalog['hindsight-paradigm'].port }}"
-  hindsight_paradigm_api: "{{ autolab_service_catalog['hindsight-paradigm-api'].port }}"
   jellyfin: "{{ autolab_service_catalog.jellyfin.port }}"
   sonarr: "{{ autolab_service_catalog.sonarr.port }}"
   radarr: "{{ autolab_service_catalog.radarr.port }}"
@@ -370,11 +368,6 @@ autolab_services_credential_specs:
   - service: hindsight
     files:
       - path: /etc/autolab/hindsight.env
-        lines: ["HINDSIGHT_API_TENANT_API_KEY={PW}", "HINDSIGHT_CP_DATAPLANE_API_KEY={PW}"]
-  # The Paradigm Prints instance on quasar: the same shape, its own key.
-  - service: hindsight-paradigm
-    files:
-      - path: /etc/autolab/hindsight-paradigm.env
         lines: ["HINDSIGHT_API_TENANT_API_KEY={PW}", "HINDSIGHT_CP_DATAPLANE_API_KEY={PW}"]
   - service: karakeep
     files:
@@ -679,8 +672,6 @@ autolab_services_hindsight_llm_api_key: ""
 autolab_services_hindsight_llm_base_url: "https://opencode.ai/zen/go/v1"
 autolab_services_hindsight_llm_model: "glm-5.3-flash"
 autolab_services_hindsight_cpus: 2
-# Either instance: the lab's on jwst, Paradigm Prints' on quasar.
-autolab_services_hindsight_any: "{{ autolab_services_enabled | intersect(['hindsight', 'hindsight-paradigm']) }}"
 
 autolab_services_diun_schedule: "0 8 * * *"
 autolab_services_diun_ntfy_topic: "{{ autolab_obs_ntfy_topic | default('') }}"

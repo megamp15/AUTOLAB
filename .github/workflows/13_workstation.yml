@@ -100,30 +100,6 @@ jobs:
             done
           done
 
-      # The secrets the workstation's container services read, as a file
-      # rather than on the command line, the way 05 does it. Only what the
-      # services in inventories/workstations use: today Hindsight's model key.
-      - name: Write the extra variables
-        env:
-          # The same key 05 gives the lab's Hindsight: Hindsight's own
-          # OpenCode Go key, or Hermes's until that exists. Unset, it starts
-          # but retains nothing.
-          AUTOLAB_HINDSIGHT_LLM_API_KEY: ${{ secrets.HINDSIGHT_OPENCODE_GO_API_KEY || secrets.HERMES_OPENCODE_GO_API_KEY }}
-        run: |
-          out="$RUNNER_TEMP/extra-vars.json"
-          umask 077
-          python3 - "$out" <<'PY'
-          import json, os, sys
-          json.dump({
-              "autolab_services_hindsight_llm_api_key": os.environ.get("AUTOLAB_HINDSIGHT_LLM_API_KEY", ""),
-          }, open(sys.argv[1], "w"))
-          PY
-          if [ -n "${AUTOLAB_HINDSIGHT_LLM_API_KEY}" ]; then
-            echo "Hindsight's model key supplied."
-          else
-            echo "No Hindsight model key; it starts but retains nothing."
-          fi
-
       - name: Run the workstation playbook
         working-directory: builders/ansible
         env:
@@ -133,14 +109,9 @@ jobs:
           set -o pipefail
           args=(-i inventories/workstations/hosts.yml playbooks/workstation.yml --limit "$WS_LIMIT")
           args+=(-e "autolab_git_sha=$GITHUB_SHA")
-          args+=(-e "@$RUNNER_TEMP/extra-vars.json")
           if [ -n "$WS_TAGS" ]; then args+=(--tags "$WS_TAGS"); fi
           if [ "$WS_CONFIRM" != apply ]; then args+=(--check --diff); fi
           ansible-playbook "${args[@]}" 2>&1 | tee "$GITHUB_WORKSPACE/workstation-output.log"
-
-      - name: Remove the extra variables
-        if: always()
-        run: rm -f "$RUNNER_TEMP/extra-vars.json"
 
       - name: Job summary
         if: always()

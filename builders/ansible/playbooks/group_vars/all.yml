@@ -19,7 +19,7 @@ autolab_remote_services:
   # The workstation (inventories/workstations), up while the desktop is on.
   # Its list is autolab_builder.services in that inventory; the test checks
   # the two agree. Routed like any other: a 502 while the desktop is off.
-  quasar: [code-server, hindsight-paradigm]
+  quasar: [code-server]
 
 # Every container service the lab knows, what it listens on, and how a person
 # gets in:
@@ -195,13 +195,3 @@ autolab_service_catalog:
     login: none
     # Not a service of its own: routed wherever `hindsight` runs.
     with: hindsight
-  # A second Hindsight, for Paradigm Prints alone: its own container, volume
-  # and key on quasar, so no Paradigm session lands in the lab's memory and
-  # no lab agent can read Paradigm's. Same split of page and API as above.
-  hindsight-paradigm:
-    port: 8121
-    login: plugin
-  hindsight-paradigm-api:
-    port: 8122
-    login: none
-    with: hindsight-paradigm

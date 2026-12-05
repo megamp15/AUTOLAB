@@ -45,32 +45,29 @@ every merge and fails on any host it cannot reach.
 ## What runs on quasar
 
 ```text
- browser ── code-server.lab.<zone> ─┐
- agents on the Mac ── hindsight-paradigm-api.lab.<zone> ─┐  (API key)
-                                    │                    │
-                         Traefik on jwst (passkey for the pages)
-                                    │ tailnet
-                                    ▼
- quasar ─ Docker ─┬─ code-server         :8443  workspace/paradigm-prints/
-                  └─ hindsight-paradigm  :8121 page, :8122 API
+ browser ── code-server.lab.<zone> ── Traefik on jwst (passkey) ── tailnet ──┐
+                                                                            ▼
+ quasar ─ Docker ─ code-server  :8443  workspace/paradigm-prints/
 ```
 
 | service | what | see |
 |---|---|---|
 | `code-server` | browser VS Code, 8 GB and 8 threads of the desktop | [services](services.md#code-server) |
-| `hindsight-paradigm` | Paradigm Prints' own memory, separate from the lab's | [hindsight](hindsight.md#paradigm-instance) |
 
-They are declared twice, and `scripts/test_remote_services.py` keeps the two
+Paradigm Prints' own services (its Hindsight, its Hermes) do **not** run here:
+they run on Paradigm's own infrastructure, a separate WSL distro on the same
+desktop managed by `paradigmprints/infra`. quasar only holds checkouts of
+Paradigm repositories in the editor, as it would any repository.
+
+Its services are declared twice, and `scripts/test_remote_services.py` keeps the two
 equal: `autolab_builder.services` in the workstations inventory says what the
 workstation runs, and `autolab_remote_services` in `group_vars/all.yml` tells
 jwst's ingress, home and dash where to find them.
 
-**While the desktop is off** both names answer 502, and their rows on home
-and their tiles on dash are red. Nothing else happens: no alert rule reads
-those rows, and no probe on Prometheus looks at quasar, so a desktop that
-sleeps pages no one. Hindsight's hooks on the Mac fail quietly for Paradigm
-repositories until it is back; the AUTOLAB repositories use jwst's instance
-and are unaffected.
+**While the desktop is off** the name answers 502, and its row on home and
+its tile on dash are red. Nothing else happens: no alert rule reads those
+rows, and no probe on Prometheus looks at quasar, so a desktop that sleeps
+pages no one.
 
 Docker comes from the same `docker-host` role a VM uses. WSL has no UFW, so
 its DOCKER-USER rules are skipped (they are written into UFW's `after.rules`,
