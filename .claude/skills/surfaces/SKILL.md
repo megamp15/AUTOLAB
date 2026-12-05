@@ -1,6 +1,6 @@
 ---
 name: surfaces
-description: Make home, dash and the docs match what is deployed. Use whenever a service or machine is added, removed, renamed, moved, or changes its port, name, login or who can reach it.
+description: Make home, dash and the docs match what is deployed. Use whenever a service or machine is added, removed, renamed, moved, or changes its port, name, login or who can reach it. For a whole new machine start from `new-machine`.
 ---
 
 # Surfaces

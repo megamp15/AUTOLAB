@@ -80,6 +80,7 @@ Building and changing the lab:
 
 | skill | the job |
 |---|---|
+| `new-machine` | any new machine, every kind: route to its skill, then home, Grafana, ntfy, docs |
 | `new-vm` | a machine from the map to a hardened, monitored, backed-up host |
 | `service` | add, change, move or remove a container service |
 | `route` | a name under `*.lab` or on the internet for something that runs |

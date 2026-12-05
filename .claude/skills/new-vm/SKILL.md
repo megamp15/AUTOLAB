@@ -5,6 +5,9 @@ description: Stand up a new VM in AUTOLAB from the machines map to a hardened, m
 
 # A new VM
 
+Start from `new-machine`: it decides whether this skill is the right one and
+ends with the checklist every machine needs (home, Grafana, ntfy, docs).
+
 A machine is one entry in `infra/stacks/<stack>/machines.auto.tfvars`.
 Everything about it follows from that entry: OpenTofu creates it, cloud-init
 enrols it on the tailnet, the Builder configures it from its `builder` block.
@@ -51,13 +54,16 @@ enrols it on the tailnet, the Builder configures it from its `builder` block.
 8. Backups: the node's nightly job covers every guest it does not exclude,
    so a new VM is in it from the next 02:00. `backup-restore` to back it up
    now and to prove a restore once it holds something.
-9. `surfaces`: `docs/gitops/naming.md` ("In use"), and its own page when it
-   hosts more than one thing. Home's machine rows build themselves.
+9. `new-machine`, step 3: the closing checklist. For a Proxmox VM home's
+   Machines row and its place in the node's Architecture card build
+   themselves; check that they did, and do the rest (dash, alerts proven to
+   ntfy, naming, docs, vault).
 
 ## Proof
 
 - `ssh megamp15@<name>` works over the tailnet; `ssh root@<name>` is refused.
-- Its row on home's Architecture tab is green and Grafana has its metrics.
+- It is on home's Services tab and Architecture tab, Grafana has its metrics,
+  and a test alert reached ntfy (`new-machine`, Proof).
 - `sudo ufw status` on it shows only what the entry declared.
 
 ## Changing or removing one

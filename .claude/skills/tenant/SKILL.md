@@ -5,6 +5,12 @@ description: Run someone else's VMs on AUTOLAB's hypervisors as a tenant - their
 
 # A tenant
 
+A new tenant machine of any kind also goes through `new-machine`: tenants are
+shown on home (rows under "tenant machines", a dashed block on Architecture)
+and monitored as far as the arrangement allows. A tenant machine that is not
+on our hypervisors (Paradigm's `paradigm-ws` on the desktop) is built in the
+tenant's own repo and only shown here.
+
 The model, the two planes and every trap: `docs/gitops/tenants.md`. The
 provider owns everything from the VM down, the tenant from the VM up.
 `qnta` is the worked example.
