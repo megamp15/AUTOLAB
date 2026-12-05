@@ -19,7 +19,7 @@ autolab_remote_services:
   # The workstation (inventories/workstations), up while the desktop is on.
   # Its list is autolab_builder.services in that inventory; the test checks
   # the two agree. Routed like any other: a 502 while the desktop is off.
-  quasar: [code-server]
+  quasar: [code-server, t3]
 
 # Every container service the lab knows, what it listens on, and how a person
 # gets in:
@@ -46,6 +46,13 @@ autolab_service_catalog:
   code-server:
     port: 8443
     login: plugin
+  # T3 Code's server, beside code-server (same image, home and workspace).
+  # No plugin: the T3 apps on the Mac and phone cannot answer a passkey, and
+  # T3 has its own login, a pairing token per client. The tailnet is the gate,
+  # as for the registry. docs/gitops/workstations.md.
+  t3:
+    port: 3773
+    login: none
   # Immich Public Proxy: the one public face of Immich. It serves shared links
   # (share.<zone>/share/<key>) and nothing else — no login, library or API —
   # so Immich itself stays on the tailnet. No plugin: a shared link is meant to

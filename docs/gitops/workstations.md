@@ -80,14 +80,18 @@ file changes.
 ## What runs on quasar
 
 ```text
- browser ── code-server.lab.<zone> ── Traefik on jwst (passkey) ── tailnet ──┐
-                                                                            ▼
- quasar ─ Docker ─ code-server  :8443  workspace/paradigm-prints/
+ browser ── code-server.lab.<zone> ── Traefik (passkey) ──┐
+ T3 apps ── t3.lab.<zone> ─────────── Traefik (no passkey) ┤ tailnet
+                                                          ▼
+ quasar ─ Docker ─ code-server :8443 ┐ one image, one home (~/.t3, logins),
+                 └ t3          :3773 ┘ one workspace:
+                                       ~/workspace/{AUTOLAB,COSMOS,QNTA,PARADIGM}/<repo>
 ```
 
 | service | what | see |
 |---|---|---|
-| `code-server` | browser VS Code, 8 GB and 8 threads of the desktop | [services](services.md#code-server) |
+| `code-server` | browser VS Code, 6 GB and 8 threads of the desktop | [services](services.md#code-server) |
+| `t3` | T3 Code's server: threads run by Claude Code, Codex and OpenCode in the same home and workspace, 4 GB and 6 threads | [below](#t3-code) |
 
 Paradigm Prints' own services (its Hindsight, its Hermes) do **not** run here:
 they run on Paradigm's own infrastructure, a separate WSL distro on the same
@@ -120,25 +124,101 @@ To apply: workflow `13`, `tags=docker,services` (or none for everything),
 `confirm=check`, then `apply`, while the desktop is on. Then `05`,
 `playbook: ingress`, `environment: lab`, for the names.
 
-### The paradigm-prints workspace
+### The projects
 
-The run makes `workspace/paradigm-prints/` and a
-`paradigm-prints.code-workspace` listing `printing_website` and
-`paradigm-vault`. The clones are made by hand, once, because the run holds no
-GitHub login. In code-server's terminal:
+`autolab_services_code_server_projects` (quasar's inventory) lays out the
+owner's projects as on the Mac, one folder each, with a
+`<NAME>.code-workspace` that opens its repositories together (File → Open
+Workspace from File):
+
+| folder | repositories |
+|---|---|
+| `AUTOLAB/` | megamp15/AUTOLAB, megamp15/novaflix |
+| `COSMOS/` | megamp15/COSMOS, megamp15/cosmos-vault |
+| `QNTA/` | the 16 qnta360 repositories |
+| `PARADIGM/` | paradigmprints/infra, printing_website, paradigm-vault |
+
+The run clones a repository only when its folder is missing and never touches
+an existing clone. It clones with the owner's own GitHub login in the editor,
+so the first time, in code-server's terminal:
 
 ```sh
 gh auth login                 # GitHub.com, HTTPS, log in with a browser
-gh auth setup-git
-cd ~/workspace/paradigm-prints
-gh repo clone paradigmprints/printing_website
-gh repo clone paradigmprints/paradigm-vault
 ```
 
-Then File → Open Workspace from File →
-`~/workspace/paradigm-prints/paradigm-prints.code-workspace`. The login lives
-in the mounted home (`/opt/autolab/services/code-server/home`), so it
-survives the container being rebuilt.
+then workflow `13` again (`tags=services`, check, then apply). Without a login
+the run says "waiting for gh auth" and goes on. The login is in the mounted
+home (`/opt/autolab/services/code-server/home`), so it survives rebuilds. The
+first layout's `paradigm-prints/` folder is removed by the run while it holds
+only its workspace file. The Kanban board's `.devtool/` at the workspace root
+stays.
+
+**The agents' instructions.** The run seeds `~/.claude/CLAUDE.md`,
+`~/.codex/AGENTS.md` and `~/.config/opencode/AGENTS.md` once
+(`templates/code-server/agents.md.j2`): cosmos-vault rules for AUTOLAB, COSMOS
+and QNTA (the vault at `~/workspace/COSMOS/cosmos-vault`), paradigm-vault
+rules for PARADIGM. After that they are the owner's to edit.
+
+**The agents' memory.** The hindsight-coding-agents plugin is installed in the
+editor's home for Claude Code, Codex and OpenCode, and
+`~/.hindsight/coding-agent.json` routes each project folder to a bank:
+`AUTOLAB/` → `autolab`, `COSMOS/` → `cosmos`, `QNTA/` → `qnta` on the lab's
+Hindsight, with the key workflow `13` reads from jwst (masked, in a file the
+run deletes). Only missing keys are written, so edits survive.
+
+`PARADIGM/` → `paradigm` on **Paradigm Prints' own Hindsight**. Two things
+are different there:
+
+- quasar cannot reach Paradigm's tailnet (the share is to the owner's account,
+  not to tagged machines). Paradigm's distro shares this machine's network,
+  so a relay (`autolab-relay-paradigm-hindsight`, socat) carries the editor's
+  containers from `host.docker.internal:18120` to `127.0.0.1:8120`. It listens
+  on the Docker bridge's gateway only: not the tailnet, not the LAN.
+- Its key is the business's and is never held by this repository or its
+  secrets. The run writes a disabled placeholder for the folder; the owner
+  writes the key in once, in code-server's terminal, with the key from the
+  business Bitwarden item "Paradigm Hindsight API key":
+
+  ```sh
+  read -rs K && jq --arg k "$K" \
+    '.paths["/home/coder/workspace/PARADIGM"] = {"apiUrl": "http://host.docker.internal:18120", "apiToken": $k}' \
+    ~/.hindsight/coding-agent.json > /tmp/c.json && mv /tmp/c.json ~/.hindsight/coding-agent.json \
+    && chmod 600 ~/.hindsight/coding-agent.json && unset K
+  ```
+
+  The run never overwrites that entry. Check:
+  `node ~/.hindsight/coding-agents/dist/status.js --repo ~/workspace/PARADIGM/infra`
+  shows `"bank":"paradigm"`.
+
+### T3 Code
+
+`t3` runs `t3 serve` from code-server's image with the same home and
+workspace, so its threads use the same agent logins and clones, and the `t3`
+command in code-server's terminal talks to this same server (its state is
+`~/.t3`). Pinned in `autolab_services_code_server_t3`, checked against the
+release's SHA256SUMS. Its health check is `/.well-known/t3/environment`, the
+one path that answers JSON without a login (every other path serves the app).
+
+It is reached at `https://t3.lab.<zone>`, through Traefik **without** the
+passkey: the T3 apps cannot answer one, and T3's own login is a pairing token
+per client. The tailnet is the gate, as for the registry. T3 refuses plain
+http, which is why it goes through Traefik and not the bare port.
+
+**Linking the Mac's T3 to it**, once, by the owner:
+
+1. Make a pairing code on quasar (`ssh megamp15@quasar`):
+
+   ```sh
+   sudo docker exec -it services-t3-1 t3 pair --label "Mahir's Mac"
+   ```
+
+   It prints a pairing URL with `#token=…`, valid for 5 minutes. The server
+   also prints one in its log on every start; those are short-lived too.
+2. In the Mac's T3: Settings → Environments → Link an environment, address
+   `https://t3.lab.<zone>`, the token as the pairing code. Or from the Mac's
+   terminal: `t3 environment link https://t3.lab.<zone> --pairing-code <token> --access approval-required`.
+3. The environment shows as `quasar`. Linked clients are listed and revoked
+   in T3's Settings → Sharing & access on the server.
 
 ## Access
 

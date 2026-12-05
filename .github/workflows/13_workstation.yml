@@ -100,6 +100,26 @@ jobs:
             done
           done
 
+      # The editor's agents remember in the lab's Hindsight, whose key is made
+      # on its host (jwst) and never leaves it except here: read, masked,
+      # written to a file only this run reads, and removed at the end.
+      - name: Read the lab's Hindsight key
+        run: |
+          addr="jwst.$AUTOLAB_TAILNET_DOMAIN"
+          vars="$RUNNER_TEMP/workstation-vars.json"
+          if ! ssh-keygen -F "$addr" >/dev/null; then
+            ssh-keyscan -H -t ed25519 -T 5 "$addr" >> "$HOME/.ssh/known_hosts" 2>/dev/null || true
+          fi
+          key="$(ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=10 "gitops@$addr" \
+            "sudo sed -n 's/^HINDSIGHT_API_TENANT_API_KEY=//p' /etc/autolab/hindsight.env" 2>/dev/null || true)"
+          if [ -n "$key" ]; then
+            echo "::add-mask::$key"
+          else
+            echo "::warning::Could not read the lab's Hindsight key from jwst; the editor's memory plugin waits for the next run."
+          fi
+          umask 077
+          KEY="$key" python3 -c 'import json, os; print(json.dumps({"autolab_services_code_server_hindsight_key": os.environ["KEY"]}))' > "$vars"
+
       - name: Run the workstation playbook
         working-directory: builders/ansible
         env:
@@ -109,9 +129,14 @@ jobs:
           set -o pipefail
           args=(-i inventories/workstations/hosts.yml playbooks/workstation.yml --limit "$WS_LIMIT")
           args+=(-e "autolab_git_sha=$GITHUB_SHA")
+          args+=(-e "@$RUNNER_TEMP/workstation-vars.json")
           if [ -n "$WS_TAGS" ]; then args+=(--tags "$WS_TAGS"); fi
           if [ "$WS_CONFIRM" != apply ]; then args+=(--check --diff); fi
           ansible-playbook "${args[@]}" 2>&1 | tee "$GITHUB_WORKSPACE/workstation-output.log"
+
+      - name: Remove the run's key file
+        if: always()
+        run: rm -f "$RUNNER_TEMP/workstation-vars.json"
 
       - name: Job summary
         if: always()

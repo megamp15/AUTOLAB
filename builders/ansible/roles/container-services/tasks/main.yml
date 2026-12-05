@@ -831,31 +831,196 @@
     - "{{ autolab_services_root }}/code-server/home/.local"
   when: "'code-server' in autolab_services_enabled"
 
-- name: Create the editor's workspaces
+- name: Require code-server beside t3
+  ansible.builtin.assert:
+    that: "'code-server' in autolab_services_enabled"
+    fail_msg: t3 runs from code-server's image, home and workspace; list code-server too.
+  when: "'t3' in autolab_services_enabled"
+
+# The first layout, one paradigm-prints folder holding only its workspace
+# file, before the projects below. Removed only while nothing else is in it.
+- name: Find the old paradigm-prints workspace
+  ansible.builtin.find:
+    paths: "{{ autolab_services_root }}/code-server/workspace/paradigm-prints"
+    hidden: true
+    file_type: any
+  register: autolab_services_old_workspace
+  when: "'code-server' in autolab_services_enabled"
+
+- name: Remove the old paradigm-prints workspace while it is empty
+  ansible.builtin.file:
+    path: "{{ autolab_services_root }}/code-server/workspace/paradigm-prints"
+    state: absent
+  when:
+    - "'code-server' in autolab_services_enabled"
+    - autolab_services_old_workspace.files is defined
+    - autolab_services_old_workspace.files | map(attribute='path') | map('basename') | list == ['paradigm-prints.code-workspace']
+
+- name: Create the editor's project folders
   ansible.builtin.file:
     path: "{{ autolab_services_root }}/code-server/workspace/{{ item.name }}"
     state: directory
     owner: megamp15
     group: megamp15
     mode: "0750"
-  loop: "{{ autolab_services_code_server_workspaces }}"
+  loop: "{{ autolab_services_code_server_projects }}"
   loop_control:
     label: "{{ item.name }}"
   when: "'code-server' in autolab_services_enabled"
 
 # force: false — written the first time only; the editor owns it after that.
-- name: Write each workspace's folder list
+- name: Write each project's workspace file
   ansible.builtin.copy:
     dest: "{{ autolab_services_root }}/code-server/workspace/{{ item.name }}/{{ item.name }}.code-workspace"
-    content: "{{ {'folders': item.folders | map('community.general.dict_kv', 'path') | list, 'settings': {}} | to_nice_json }}\n"
+    content: "{{ {'folders': item.repos | map('basename') | map('community.general.dict_kv', 'path') | list, 'settings': {}} | to_nice_json }}\n"
     owner: megamp15
     group: megamp15
     mode: "0640"
     force: false
-  loop: "{{ autolab_services_code_server_workspaces }}"
+  loop: "{{ autolab_services_code_server_projects }}"
   loop_control:
     label: "{{ item.name }}"
   when: "'code-server' in autolab_services_enabled"
+
+# The agents' standing instructions in the editor's home: which notes vault
+# a project's work is written down in. Seeded once (force: false); the
+# owner's edits win after that.
+- name: Make the agents' instruction folders
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: megamp15
+    group: megamp15
+    mode: "0700"
+  loop:
+    - "{{ autolab_services_root }}/code-server/home/.claude"
+    - "{{ autolab_services_root }}/code-server/home/.codex"
+    - "{{ autolab_services_root }}/code-server/config/opencode"
+  when:
+    - "'code-server' in autolab_services_enabled"
+    - autolab_services_code_server_projects | length > 0
+
+- name: Seed the agents' instructions
+  ansible.builtin.template:
+    src: code-server/agents.md.j2
+    dest: "{{ item }}"
+    owner: megamp15
+    group: megamp15
+    mode: "0600"
+    force: false
+  loop:
+    - "{{ autolab_services_root }}/code-server/home/.claude/CLAUDE.md"
+    - "{{ autolab_services_root }}/code-server/home/.codex/AGENTS.md"
+    - "{{ autolab_services_root }}/code-server/config/opencode/AGENTS.md"
+  when:
+    - "'code-server' in autolab_services_enabled"
+    - autolab_services_code_server_projects | length > 0
+
+# The agents' memory settings (the hindsight-coding-agents plugin's file).
+# Only missing keys are added, as for the editor's settings: the server and
+# its key, each project folder's bank, and for a project on another server
+# a disabled placeholder that the owner replaces with that server's key by
+# hand (that key is not the lab's to hold). Written before the plugin is
+# installed, which then keeps the key rather than asking for one.
+- name: Add the agents' memory settings where they are missing
+  ansible.builtin.command:
+    argv:
+      - python3
+      - -c
+      - |
+        import json, os, sys
+        path, cfg = sys.argv[1], json.loads(sys.argv[2])
+        root = "/home/coder/workspace/"
+        others = cfg.get("other_servers") or {}
+        wanted = {
+            "serverMode": "self-hosted",
+            "apiUrl": cfg["url"],
+            "apiToken": cfg["key"],
+            "mapPathToBank": {root + k: v for k, v in (cfg.get("banks") or {}).items()},
+            "paths": {root + k: {"disabled": True} for k in others},
+        }
+        wanted["mapPathToBank"].update({root + k: v["bank"] for k, v in others.items()})
+        home = os.path.dirname(os.path.dirname(path))
+        owner = os.stat(home)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        current = json.load(open(path)) if os.path.exists(path) else {}
+        added = []
+        for key in ("serverMode", "apiUrl", "apiToken"):
+            if wanted.get(key) and not current.get(key):
+                current[key] = wanted[key]; added.append(key)
+        for section in ("mapPathToBank", "paths"):
+            have = current.setdefault(section, {})
+            for k, v in wanted[section].items():
+                if k not in have:
+                    have[k] = v; added.append(section + ":" + os.path.basename(k))
+        if added:
+            json.dump(current, open(path, "w"), indent=2)
+            for p in (os.path.dirname(path), path):
+                os.chown(p, owner.st_uid, owner.st_gid)
+            os.chmod(path, 0o600)
+            print("added " + ", ".join(added))
+        else:
+            print("unchanged")
+      - "{{ autolab_services_root }}/code-server/home/.hindsight/coding-agent.json"
+      - >-
+        {{ autolab_services_code_server_hindsight
+           | combine({'url': autolab_services_code_server_hindsight_url,
+                      'key': autolab_services_code_server_hindsight_key}) | to_json }}
+  register: autolab_services_code_server_memory_settings
+  changed_when: autolab_services_code_server_memory_settings.stdout.startswith('added')
+  no_log: true
+  when:
+    - "'code-server' in autolab_services_enabled"
+    - autolab_services_code_server_hindsight | length > 0
+    - not ansible_check_mode
+
+# Ports on this host's loopback, reachable from its containers at the Docker
+# bridge's gateway (host.docker.internal) and nowhere else.
+- name: Install socat for the host relays
+  ansible.builtin.apt:
+    name: socat
+    state: present
+  when: autolab_services_host_relays | length > 0
+
+- name: Write the host relays
+  ansible.builtin.copy:
+    dest: "/etc/systemd/system/autolab-relay-{{ item.name }}.service"
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      # Managed by Ansible (roles/container-services, autolab_services_host_relays).
+      [Unit]
+      Description=Relay {{ item.target }} to this host's containers ({{ item.name }})
+      After=docker.service
+      Requires=docker.service
+
+      [Service]
+      # docker0's address is the one host.docker.internal names in a container.
+      ExecStart=/usr/bin/socat TCP-LISTEN:{{ item.listen }},bind={{ autolab_services_docker0 }},fork,reuseaddr TCP:{{ item.target }}
+      Restart=always
+      RestartSec=5
+      DynamicUser=yes
+
+      [Install]
+      WantedBy=multi-user.target
+  loop: "{{ autolab_services_host_relays }}"
+  loop_control:
+    label: "{{ item.name }}"
+  register: autolab_services_relay_units
+  vars:
+    autolab_services_docker0: "{{ ansible_facts.docker0.ipv4.address | default('172.17.0.1') }}"
+
+- name: Run the host relays
+  ansible.builtin.systemd_service:
+    name: "autolab-relay-{{ item.item.name }}.service"
+    enabled: true
+    state: "{{ 'restarted' if item.changed else 'started' }}"
+    daemon_reload: "{{ item.changed }}"
+  loop: "{{ autolab_services_relay_units.results | default([]) }}"
+  loop_control:
+    label: "{{ item.item.name }}"
+  when: not ansible_check_mode
 
 # The editor's User settings: only keys that are missing are added, so the
 # owner's own choices win. VS Code's file allows comments, which JSON does
@@ -2156,6 +2321,99 @@
     - "'code-server' in autolab_services_enabled"
     - autolab_services_code_server_extensions_removed | length > 0
     - not ansible_check_mode
+
+# The agents' memory plugin, once: hooks for Claude Code and Codex, a plugin
+# entry for OpenCode, and its own copy under ~/.hindsight. It keeps the key
+# the settings above wrote, so none goes on a command line.
+- name: See whether the agents' memory plugin is installed
+  ansible.builtin.stat:
+    path: "{{ autolab_services_root }}/code-server/home/.hindsight/coding-agents/package.json"
+  register: autolab_services_hindsight_plugin
+  when: "'code-server' in autolab_services_enabled"
+
+- name: Install the agents' memory plugin
+  community.docker.docker_container_exec:
+    container: "{{ autolab_services_project }}-code-server-1"
+    chdir: /home/coder
+    argv:
+      - npx
+      - -y
+      - "{{ autolab_services_code_server_hindsight_plugin }}"
+      - install
+      - claude-code
+      - codex
+      - opencode
+      - --server
+      - self-hosted
+      - --api-url
+      - "{{ autolab_services_code_server_hindsight_url }}"
+  when:
+    - "'code-server' in autolab_services_enabled"
+    - autolab_services_code_server_hindsight | length > 0
+    - autolab_services_code_server_hindsight_key | length > 0
+    - not autolab_services_hindsight_plugin.stat.exists
+    - not ansible_check_mode
+
+# The projects' clones, with the owner's own GitHub login from the editor's
+# terminal. No login yet: say so and go on; the next run after
+# `gh auth login` makes them.
+- name: See whether the editor has a GitHub login
+  community.docker.docker_container_exec:
+    container: "{{ autolab_services_project }}-code-server-1"
+    argv: [gh, auth, status]
+  register: autolab_services_gh_auth
+  changed_when: false
+  failed_when: false
+  when:
+    - "'code-server' in autolab_services_enabled"
+    - autolab_services_code_server_projects | length > 0
+    - not ansible_check_mode
+
+- name: Say the clones wait for a GitHub login
+  ansible.builtin.debug:
+    msg: >-
+      The project clones are waiting for gh auth: no GitHub login in the
+      editor yet. Run `gh auth login` in code-server's terminal, then
+      workflow 13 again (docs/gitops/workstations.md).
+  when:
+    - autolab_services_gh_auth.rc is defined
+    - autolab_services_gh_auth.rc != 0
+
+- name: Let git use the editor's GitHub login
+  community.docker.docker_container_exec:
+    container: "{{ autolab_services_project }}-code-server-1"
+    argv: [gh, auth, setup-git]
+  changed_when: false
+  when:
+    - autolab_services_gh_auth.rc is defined
+    - autolab_services_gh_auth.rc == 0
+
+- name: See which clones exist
+  ansible.builtin.stat:
+    path: "{{ autolab_services_root }}/code-server/workspace/{{ item.0.name }}/{{ item.1 | basename }}"
+  loop: "{{ autolab_services_code_server_projects | subelements('repos') }}"
+  loop_control:
+    label: "{{ item.0.name }}/{{ item.1 | basename }}"
+  register: autolab_services_clones
+  when:
+    - autolab_services_gh_auth.rc is defined
+    - autolab_services_gh_auth.rc == 0
+
+- name: Clone the missing repositories
+  community.docker.docker_container_exec:
+    container: "{{ autolab_services_project }}-code-server-1"
+    argv:
+      - gh
+      - repo
+      - clone
+      - "{{ item.item.1 }}"
+      - "/home/coder/workspace/{{ item.item.0.name }}/{{ item.item.1 | basename }}"
+  loop: "{{ autolab_services_clones.results | default([]) }}"
+  loop_control:
+    label: "{{ item.item.0.name }}/{{ item.item.1 | basename }}"
+  when:
+    - item.stat is defined
+    - not item.stat.exists
 
 # Nightly dumps of every app database to the NAS and a weekly restore into a
 # scratch container, with metrics for the alert rules. The databases are local;

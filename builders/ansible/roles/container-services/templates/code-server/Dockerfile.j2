@@ -44,6 +44,19 @@ RUN curl -fsSLo /tmp/mcp-grafana.tar.gz \
  && tar -xzf /tmp/mcp-grafana.tar.gz -C /usr/local/bin mcp-grafana \
  && rm /tmp/mcp-grafana.tar.gz
 
+# T3 Code's CLI and server, from the publisher's release archive: the same
+# self-contained build its installer unpacks. The launcher execs it by its
+# absolute path, as the installer's does (its helpers are found beside it).
+RUN curl -fsSLo /tmp/t3.tar.gz \
+      https://github.com/pingdotgg/t3code/releases/download/v{{ autolab_services_code_server_t3.version }}/t3-{{ autolab_services_code_server_t3.version }}-linux-x64.tar.gz \
+ && echo "{{ autolab_services_code_server_t3.sha256 }}  /tmp/t3.tar.gz" | sha256sum -c - \
+ && mkdir -p /opt/t3 \
+ && tar -xzf /tmp/t3.tar.gz -C /opt/t3 --strip-components=1 \
+ && rm /tmp/t3.tar.gz \
+ && printf '#!/bin/sh\nexec /opt/t3/t3 "$@"\n' > /usr/local/bin/t3 \
+ && chmod 0755 /usr/local/bin/t3 \
+ && /usr/local/bin/t3 --version
+
 RUN npm install --global \
 {% for package in autolab_services_code_server_npm %}
       {{ package }} \

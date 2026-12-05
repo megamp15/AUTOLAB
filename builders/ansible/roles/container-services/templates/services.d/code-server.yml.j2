@@ -43,5 +43,10 @@
       - {{ autolab_services_root }}/code-server/data:/home/coder/.local/share
       - {{ autolab_services_root }}/code-server/cache:/home/coder/.cache
       - {{ autolab_services_root }}/code-server/workspace:/home/coder/workspace
+{% if autolab_services_host_relays | length > 0 %}
+    # The host's relays (autolab_services_host_relays) at host.docker.internal.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+{% endif %}
     ports:
       - "{{ autolab_services_tailscale_ip }}:{{ autolab_services_ports.code_server }}:8080"
