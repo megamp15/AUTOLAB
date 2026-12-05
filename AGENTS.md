@@ -14,3 +14,6 @@ deploy. Changes go through a pull request, squash-merged.
 - Recurring jobs (a new VM, a service, a deploy, updates, a restore) have
   agent skills in `.claude/skills/`. The list is in `write-skill`.
 - Contribution rules, commits, docs style: `CONTRIBUTING.md`.
+- A `.devtool/features/` folder is a Kanban board (code-server's Kanban
+  Markdown): one card per file, its column is `status` in the front matter.
+  Read and edit them like any file: `docs/gitops/workstations.md`.

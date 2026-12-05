@@ -857,6 +857,43 @@
     label: "{{ item.name }}"
   when: "'code-server' in autolab_services_enabled"
 
+# The editor's User settings: only keys that are missing are added, so the
+# owner's own choices win. VS Code's file allows comments, which JSON does
+# not: a file that does not parse is left alone and the run says so.
+- name: Add the editor's default settings where they are missing
+  ansible.builtin.command:
+    argv:
+      - python3
+      - -c
+      - |
+        import json, os, sys
+        path, defaults = sys.argv[1], json.loads(sys.argv[2])
+        owner = os.stat(os.path.dirname(os.path.dirname(os.path.dirname(path))))
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        try:
+            current = json.load(open(path)) if os.path.exists(path) else {}
+        except ValueError:
+            print("unparsable: left alone")
+            sys.exit(0)
+        missing = {k: v for k, v in defaults.items() if k not in current}
+        if missing:
+            current.update(missing)
+            json.dump(current, open(path, "w"), indent=2)
+            # Root writes it; the editor runs as the operator, who owns the
+            # data directory three levels up.
+            for p in (os.path.dirname(path), path):
+                os.chown(p, owner.st_uid, owner.st_gid)
+            print("added " + ", ".join(sorted(missing)))
+        else:
+            print("unchanged")
+      - "{{ autolab_services_root }}/code-server/data/code-server/User/settings.json"
+      - "{{ autolab_services_code_server_default_settings | to_json }}"
+  register: autolab_services_code_server_settings
+  changed_when: autolab_services_code_server_settings.stdout.startswith('added')
+  when:
+    - "'code-server' in autolab_services_enabled"
+    - not ansible_check_mode
+
 # The build context, root-owned: the operator's account can write the mounts
 # above but not the recipe for the image they run in.
 - name: Create the editor's build context
@@ -2098,6 +2135,26 @@
   when:
     - "'code-server' in autolab_services_enabled"
     - autolab_services_code_server_extensions | length > 0
+    - not ansible_check_mode
+
+# Formerly managed extensions the owner dropped. The CLI exits non-zero when
+# the extension is not there, which is the converged state, not a failure.
+- name: Uninstall the editor's dropped extensions
+  community.docker.docker_container_exec:
+    container: "{{ autolab_services_project }}-code-server-1"
+    argv:
+      - code-server
+      - --uninstall-extension
+      - "{{ item }}"
+  register: autolab_services_extension_uninstall
+  changed_when: autolab_services_extension_uninstall.rc == 0
+  failed_when:
+    - autolab_services_extension_uninstall.rc != 0
+    - "'not installed' not in (autolab_services_extension_uninstall.stderr + autolab_services_extension_uninstall.stdout)"
+  loop: "{{ autolab_services_code_server_extensions_removed }}"
+  when:
+    - "'code-server' in autolab_services_enabled"
+    - autolab_services_code_server_extensions_removed | length > 0
     - not ansible_check_mode
 
 # Nightly dumps of every app database to the NAS and a weekly restore into a

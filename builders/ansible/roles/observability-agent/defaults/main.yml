@@ -54,6 +54,11 @@ autolab_obs_scrape_interval: "15s"
 #   - {job: app, address: "127.0.0.1:8000", path: /internal/metrics, interval: 30s}
 autolab_obs_extra_scrapes: []
 
+# Labels added to every metric and log line this host sends. Empty on the
+# VMs. The workstation quasar sets {role: workstation}, which is how the alert
+# rules tell a machine that is often off (normal) from one that should be up.
+autolab_obs_external_labels: {}
+
 # Alloy's apt repository. Pinned to the stable channel for the same reason
 # Tailscale is: unattended agents on hosts CI depends on should not track a
 # fast-moving channel.

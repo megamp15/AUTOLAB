@@ -95,3 +95,12 @@ project drops a removed container on the next run (`remove_orphans`); the
 pages and docs do not drop anything by themselves. On a rename, `CTR_APPS`
 is keyed by the Compose service name and breaks silently: the container row
 on home loses its link.
+
+## A workstation's observability
+
+A workstation (`docs/gitops/workstations.md`) gets the observability agent
+from `workstation.yml`, applied by `13` (tag `obs`), never from `05`. Its
+inventory entry needs `autolab_builder.observability.ship_to: jwst` and
+`autolab_obs_external_labels: {role: workstation}`. Any new alert rule must
+stay silent while a workstation is off: no data is OK, and nothing may read
+the absence of its metrics.

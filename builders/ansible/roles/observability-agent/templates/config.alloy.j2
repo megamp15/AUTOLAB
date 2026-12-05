@@ -98,6 +98,15 @@ prometheus.remote_write "stack" {
   endpoint {
     url = "{{ autolab_obs_metrics_endpoint }}"
   }
+{% if autolab_obs_external_labels %}
+  // Labels on every series this host sends (autolab_obs_external_labels):
+  // a workstation says role="workstation" so rules can tell it apart.
+  external_labels = {
+{% for k, v in autolab_obs_external_labels.items() %}
+    {{ k }} = "{{ v }}",
+{% endfor %}
+  }
+{% endif %}
 }
 
 // ---------------------------------------------------------------------------
@@ -230,6 +239,13 @@ loki.write "stack" {
   endpoint {
     url = "{{ autolab_obs_logs_endpoint }}"
   }
+{% if autolab_obs_external_labels %}
+  external_labels = {
+{% for k, v in autolab_obs_external_labels.items() %}
+    {{ k }} = "{{ v }}",
+{% endfor %}
+  }
+{% endif %}
 }
 {% if ((autolab_builder | default({})).observability | default({})).stack | default(false) | bool and autolab_management_address is defined %}
 
