@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <title>AUTOLAB orrery</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <canvas id="scene" aria-label="AUTOLAB drawn as a small star cluster around a black hole"></canvas>
+    <div id="labels"></div>
+
+    <header class="brand">
+      <h1>AUTOLAB</h1>
+      <p>three nodes around one singularity</p>
+    </header>
+
+    <nav class="chart" aria-label="Bodies">
+      <button class="row overview" data-id="" type="button">Home · whole lab</button>
+      <div id="chart-list"></div>
+    </nav>
+
+    <aside class="panel" id="panel" hidden aria-live="polite"></aside>
+
+    <footer class="bar">
+      <div class="flows" id="flows" role="group" aria-label="Flows"></div>
+      <div class="tools">
+        <button id="home" class="btn" type="button">Home</button>
+        <button id="pause" class="btn" type="button" aria-pressed="false">Pause</button>
+        <span class="hint">drag to orbit · scroll to zoom · click a body · esc for home</span>
+      </div>
+    </footer>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
