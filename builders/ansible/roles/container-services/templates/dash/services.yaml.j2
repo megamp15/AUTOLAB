@@ -127,6 +127,13 @@
         description: Editor, on the workstation
         siteMonitor: http://quasar.{{ tn }}:{{ autolab_service_catalog['code-server'].port }}/healthz
 {% endif %}
+{% if 't3' in ws %}
+    - T3 Code:
+        icon: mdi-robot-outline
+        href: https://t3.{{ lab }}
+        description: Agents, on the workstation
+        siteMonitor: http://quasar.{{ tn }}:{{ autolab_service_catalog.t3.port }}/.well-known/t3/environment
+{% endif %}
     - Pi-hole:
         icon: pi-hole.png
         href: https://pihole.{{ lab }}/admin/

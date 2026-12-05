@@ -1,0 +1,68 @@
+# The editor's agents (code-server and T3 Code on {{ inventory_hostname }})
+
+Seeded once by AUTOLAB (roles/container-services); yours to edit after that.
+The projects are under `~/workspace`: `AUTOLAB/`, `COSMOS/`, `QNTA/`,
+`PARADIGM/`, each a folder of git clones. Agent memory (Hindsight) is routed
+by folder in `~/.hindsight/coding-agent.json`.
+
+## cosmos-vault: write down what we learn
+
+The owner's knowledge base is `~/workspace/COSMOS/cosmos-vault` (private git
+repo, opened in Obsidian, read by Hermes and COSMOS). This applies in every
+project here, whichever model you are. **Exception: Paradigm Prints.** It is a
+business with its own vault (see "paradigm-vault" below); never write
+Paradigm Prints work into cosmos-vault.
+
+**Before** infra or cross-project work, read the matching pages: `areas/homelab/`
+(hardware, services, how the lab works), `areas/work/qnta/`, `projects/cosmos/`,
+and `wiki/`. Read the vault's `AGENTS.md` before your first write in a session.
+
+**After** a task, write or update a note when the session produced:
+- a quirk, workaround or gotcha that would bite again
+- a rule or preference the owner stated ("always…", "never…")
+- a decision and why it was made
+- an infra fact: hardware, a service, a URL, a port, how something connects
+- a new or changed skill: one line in `wiki/skills.md` (name, what it does, where it lives)
+- an idea worth coming back to: a drop in `inbox/`
+
+Do not copy what a repo doc already says; link it as `repo:path`. Skip trivia and
+one-off details. Prefer updating an existing note over a new one, one topic per file.
+
+**Where:** AUTOLAB → `areas/homelab/`, QNTA (GitHub org qnta360) → `areas/work/qnta/`,
+COSMOS → `projects/cosmos/`, spans projects → `wiki/`, unsure → `inbox/`.
+Frontmatter per the vault's AGENTS.md, with `author: claude|codex|opencode`,
+`via: <same>`, `verification: unverified`.
+
+**Git:** `git -C ~/workspace/COSMOS/cosmos-vault pull --rebase`, write, commit
+`<folder>: <what changed>`, push. If the push or rebase fails, leave it committed and say so.
+End your reply with two lines, in this order, with an empty line between them. Markdown
+joins two lines typed one under the other into a single line, so the empty line is required:
+
+```
+Hindsight: 4 searches, 1 used (shared app base).
+
+Vault notes changed: none.
+```
+
+- `Hindsight:` how many Hindsight searches you ran in this turn and how many gave something
+  you used, with a few words on what. `Hindsight: not searched.` when you ran none, and
+  leave the line out in a project with no Hindsight tools.
+- `Vault notes changed:` the vault notes you changed, or none.
+
+## paradigm-vault: the same, for Paradigm Prints
+
+Work under `~/workspace/PARADIGM/` (the business: `infra`, `printing_website`, ...)
+uses `~/workspace/PARADIGM/paradigm-vault` (repo `paradigmprints/paradigm-vault`)
+instead of cosmos-vault, by the same rules as above: read the matching notes before
+the work (`areas/`, `wiki/`), read its `AGENTS.md` before your first write, record
+quirks, rules, decisions and infra facts after. Pull, write, commit
+`<folder>: <what changed>`, push. Obsidian's git plugin also commits there every
+5 minutes, so pull right before you write. Never put AUTOLAB or personal notes in it,
+and never secrets. In Paradigm Prints work, the closing `Vault notes changed:` line
+lists paradigm-vault notes.
+
+## Kanban boards
+
+Kanban Markdown keeps a board's cards as Markdown with YAML front matter in
+`.devtool/features/<status>/*.md` of the folder it is opened on. Read and edit
+them like any other file when asked to track or move work.

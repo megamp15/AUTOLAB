@@ -620,7 +620,7 @@
     const pubUrl = label => byLabel[label] || (zone ? `https://${label}.${zone}` : '');
     // A container opens the app it serves; one with nothing to open stays text.
     const CTR_APPS = { grafana: () => byName.Grafana, loki: () => byName.Loki, prometheus: () => labUrl('prometheus'),
-      homepage: () => labUrl('home'), 'code-server': () => labUrl('code-server'), dockhand: () => labUrl('dockhand'),
+      homepage: () => labUrl('home'), 'code-server': () => labUrl('code-server'), t3: () => labUrl('t3'), dockhand: () => labUrl('dockhand'),
       registry: () => labUrl('registry-ui'), 'registry-ui': () => labUrl('registry-ui'), dash: () => labUrl('dash'),
       qr: () => pubUrl('qr'), 'novaflix-gateway': () => pubUrl('novaflix'), 'novaflix-server': () => pubUrl('novaflix'), 'novaflix-admin': () => labUrl('novaflix-admin'), hermes: () => labUrl('hermes'), hindsight: () => labUrl('hindsight'), adventurelog: () => labUrl('adventurelog'), forgejo: () => labUrl('forgejo'), karakeep: () => labUrl('karakeep'), sure: () => labUrl('sure'), cosmos: () => labUrl('cosmos'), jellyfin: () => labUrl('jellyfin'), prowlarr: () => labUrl('prowlarr'), sonarr: () => labUrl('sonarr'), radarr: () => labUrl('radarr'), bazarr: () => labUrl('bazarr'), sabnzbd: () => labUrl('sabnzbd'), qbittorrent: () => labUrl('qbittorrent'), gluetun: () => labUrl('qbittorrent'), lidarr: () => labUrl('lidarr'), seerr: () => labUrl('seerr'), pihole: () => byName['Pi-hole'], 'pocket-id': () => pubUrl('auth') };
     const link = { byName, labUrl, pubUrl, ctr: name => (CTR_APPS[name] || (() => ''))() || '' };

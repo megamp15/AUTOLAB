@@ -39,6 +39,7 @@ bump is a pull request.
 | `registry-ui` | seeing what is in the registry without curl | 8082 |
 | `diun` | a notification when a pinned image has a newer tag. Never updates anything | — |
 | `code-server` | on the workstation [quasar](workstations.md): browser-based VS Code, up while the desktop is on — see [below](#code-server) | 8443 |
+| `t3` | on the workstation [quasar](workstations.md#t3-code): T3 Code's server beside code-server (same image, home and workspace); no passkey, T3's own pairing tokens | 3773 |
 | `adventurelog` | on [nebula](nebula.md): a travel log that pulls its photos from Immich, Pocket ID sign-in — see [adventurelog](adventurelog.md) | 8098 |
 | `forgejo` | on [nebula](nebula.md): the lab's git host — mirrors of upstream and our forks, Pocket ID sign-in — see [forgejo](forgejo.md) | 8100 |
 | `karakeep` | on [nebula](nebula.md): bookmarks that fetch the page and the video and tag themselves, Pocket ID sign-in — see [karakeep](karakeep.md) | 8107 |
@@ -153,10 +154,13 @@ cores, sized for jwst, which also runs the observability stack: the editor is
 what gets slowed or killed, never the thing that says why. A host gives it more
 with `autolab_services_code_server_memory` and `_cpus`.
 
-**Workspaces.** `autolab_services_code_server_workspaces`, per host, makes a
-folder under the workspace and a `<name>.code-workspace` listing its folders,
-written once and then left to the editor. The run clones nothing: it holds no
-GitHub login.
+**Projects.** `autolab_services_code_server_projects`, per host, makes a
+folder per project under the workspace, a `<NAME>.code-workspace` listing its
+repositories (written once, then the editor's), and clones each missing
+repository with the owner's own GitHub login from the editor's terminal;
+without one the run says so and clones nothing. The agents' instructions and
+memory routing are seeded with it. quasar's layout and the one-time steps:
+[workstations](workstations.md#the-projects).
 
 **Agents can read Grafana.** The image carries
 [mcp-grafana](https://github.com/grafana/mcp-grafana), and the container's

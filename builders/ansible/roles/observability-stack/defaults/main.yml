@@ -267,7 +267,7 @@ autolab_obs_homepage_workstations:
   - name: quasar
     host: mahir-pc
     meta: WSL on mahir-pc
-    runs: [code-server]
+    runs: [code-server, t3]
     access: Tailscale SSH
     # code-server's health path: the one thing on quasar jwst already reaches.
     check:
@@ -615,6 +615,20 @@ autolab_obs_homepage_links:
     check:
       type: http
       target: "http://quasar.{{ autolab_tailscale_fqdn.split('.', 1)[1] }}:{{ autolab_service_catalog['code-server'].port }}/healthz"
+  # T3 Code's server beside the editor on quasar. No passkey: the T3 apps
+  # link with a pairing token. The check is its environment descriptor,
+  # which answers without a login.
+  - name: T3 Code
+    group: services
+    meta: agents · on the workstation
+    url: >-
+      {{ autolab_obs_lab_url.format(name='t3', raw='http://quasar.' ~ autolab_tailscale_fqdn.split('.', 1)[1]
+         ~ ':' ~ autolab_service_catalog.t3.port) }}
+    icon: repo
+    enabled: "{{ 't3' in (autolab_remote_services | dict2items | map(attribute='value') | flatten) }}"
+    check:
+      type: http
+      target: "http://quasar.{{ autolab_tailscale_fqdn.split('.', 1)[1] }}:{{ autolab_service_catalog.t3.port }}/.well-known/t3/environment"
   # Public, behind the passkey: the people who use it are not on the tailnet.
   # The check is the app's own port on the tailnet, so the row says whether
   # the app is up, not whether the tunnel is (the Pocket ID row says that).

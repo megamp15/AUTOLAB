@@ -231,6 +231,7 @@ autolab_services_ports:
   registry: "{{ autolab_service_catalog.registry.port }}"
   registry_ui: "{{ autolab_service_catalog['registry-ui'].port }}"
   code_server: "{{ autolab_service_catalog['code-server'].port }}"
+  t3: "{{ autolab_service_catalog.t3.port }}"
   immich_share: "{{ autolab_service_catalog['immich-share'].port }}"
   dash: "{{ autolab_service_catalog.dash.port }}"
   adventurelog: "{{ autolab_service_catalog.adventurelog.port }}"
@@ -611,14 +612,49 @@ autolab_services_code_server_npm:
 autolab_services_code_server_memory: 3g
 autolab_services_code_server_cpus: 3
 
-# Workspaces made under the editor's workspace folder: a directory and a
-# <name>.code-workspace naming its folders. The folders themselves are git
-# clones made by hand, after `gh auth login` in the editor's terminal: the
-# run never holds a login to clone with. The file is written once and then
-# left alone, so folders added in the editor stay. Set per host.
-#   - name: paradigm-prints
-#     folders: [printing_website, paradigm-vault]
-autolab_services_code_server_workspaces: []
+# Projects under the editor's workspace folder, one directory each, holding
+# git clones of its repositories and a <NAME>.code-workspace that opens them
+# together. The run clones a repository only when its folder is missing and
+# never touches an existing clone. It clones with the login the owner made
+# in the editor's terminal (`gh auth login`): without one, the clones are
+# skipped and the run says so; the next run after the login makes them.
+# The .code-workspace is written once and then belongs to the editor. Set
+# per host (docs/gitops/workstations.md).
+#   - name: AUTOLAB
+#     repos: [megamp15/AUTOLAB, megamp15/novaflix]
+autolab_services_code_server_projects: []
+
+# Agent memory for the editor's agents (Claude Code, Codex, OpenCode):
+# the hindsight-coding-agents plugin, installed in the editor's home, routes
+# each project folder to a bank. The lab's Hindsight and its key are the
+# default server; a project can name another server, whose key the owner
+# writes in by hand (docs/gitops/workstations.md). Set per host.
+#   hindsight:
+#     banks: {AUTOLAB: autolab}
+#     other_servers: {PARADIGM: {url: http://host.docker.internal:18120, bank: paradigm}}
+autolab_services_code_server_hindsight: {}
+autolab_services_code_server_hindsight_plugin: "@vectorize-io/hindsight-coding-agents@0.9.1"
+# The lab's Hindsight API, as the editor reaches it.
+autolab_services_code_server_hindsight_url: "https://hindsight-api.lab.pmahir.space"
+# Given by workflow 13, read from the Hindsight host (/etc/autolab/hindsight.env).
+autolab_services_code_server_hindsight_key: ""
+
+# Ports on the host's loopback made reachable from its containers, on the
+# Docker bridge's gateway address only (never the tailnet or the LAN). For a
+# service on the same machine that binds 127.0.0.1, such as another WSL
+# distro's on the shared network. Set per host.
+#   - {name: paradigm-hindsight, listen: 18120, target: "127.0.0.1:8120"}
+autolab_services_host_relays: []
+
+# T3 Code: the `t3` command in the editor's image, and the `t3` service, its
+# server, run from the same image with the same home and workspace. The
+# release archive is unpacked into the image; the sum is the publisher's own
+# (SHA256SUMS on the release), for linux x64.
+autolab_services_code_server_t3:
+  version: "0.1.13"
+  sha256: 64e0f8446d3f618b157d4e5a0a6808ab3c8bf1a1b3e44eab3100e554be05e5d7
+autolab_services_t3_memory: 4g
+autolab_services_t3_cpus: 6
 
 # What the registry answers to. The tailnet is the boundary, as it is for
 # Prometheus and Loki: reaching this address at all means passing the tailnet

@@ -1,0 +1,59 @@
+  # T3 Code's server: code-server's image, home and workspace, so the agents
+  # it runs (Claude Code, Codex, OpenCode) use the same logins, tools and
+  # clones as the editor's terminal, where `t3` talks to this same server
+  # (its state is ~/.t3 in the shared home). The T3 apps on the Mac and the
+  # phone link to it at t3.<label>.<zone> with a pairing token; there is no
+  # passkey in front because those apps cannot answer one. It prints a
+  # pairing link on every start: one-time and short-lived, and its logs stay
+  # on the tailnet. docs/gitops/workstations.md.
+  t3:
+    image: {{ autolab_services_code_server_image }}
+    restart: unless-stopped
+    user: "{{ ansible_facts.getent_passwd.megamp15[1] }}:{{ ansible_facts.getent_group.megamp15[1] }}"
+    # The machine's name, shown in the T3 apps as this environment's label.
+    hostname: {{ inventory_hostname }}
+    # Reaps the agents' children; code-server's entrypoint does this with
+    # dumb-init, which this service does not go through.
+    init: true
+    entrypoint: ["/usr/local/bin/t3"]
+    command:
+      - serve
+      - --host
+      - 0.0.0.0
+      - --port
+      - "3773"
+      - --no-browser
+      - /home/coder/workspace
+    working_dir: /home/coder/workspace
+    environment:
+      HOME: /home/coder
+      DISABLE_AUTOUPDATER: "1"
+    mem_limit: {{ autolab_services_t3_memory }}
+    cpus: {{ autolab_services_t3_cpus }}
+    env_file:
+      - path: /etc/autolab/grafana-agent.env
+        required: false
+    # The environment descriptor is plain JSON without a login; every other
+    # path answers 200 with the web app, so it says nothing about the server.
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:3773/.well-known/t3/environment | grep -q environmentId || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+    labels:
+      dockhand.tags: t3
+      diun.enable: "false"
+    volumes:
+      - {{ autolab_services_root }}/code-server/home:/home/coder
+      - {{ autolab_services_root }}/code-server/config:/home/coder/.config
+      - {{ autolab_services_root }}/code-server/data:/home/coder/.local/share
+      - {{ autolab_services_root }}/code-server/cache:/home/coder/.cache
+      - {{ autolab_services_root }}/code-server/workspace:/home/coder/workspace
+{% if autolab_services_host_relays | length > 0 %}
+    # The host's relays (autolab_services_host_relays) at host.docker.internal.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+{% endif %}
+    ports:
+      - "{{ autolab_services_tailscale_ip }}:{{ autolab_services_ports.t3 }}:3773"
