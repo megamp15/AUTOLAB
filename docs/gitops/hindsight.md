@@ -116,13 +116,41 @@ routed by path there, **not** by a file in each repository:
   "~/Code/QNTA360": "qnta",
   "~/.t3/scratch": "mahir"
 },
-"paths": { "~/Code/ParadigmPrints": { "disabled": true } }
+"paths": { "~/Code/ParadigmPrints": { "apiUrl": "<Paradigm's own server>", "apiToken": "<its key>" } }
 ```
 
 Write absolute paths in the real file. A repository with no mapping gets its own
-`coding-agent::<repo>` bank. Paradigm Prints is switched off by path, so nothing
-from it is ever written. Check a repository with
+`coding-agent::<repo>` bank. Paradigm Prints has its own Hindsight (a tenant's,
+set up in its own repository); the entry under `paths` sends its sessions there,
+so nothing from it reaches this server. Check a repository with
 `node ~/.hindsight/coding-agents/dist/status.js --repo <path>`.
+
+### Sessions that did not get saved
+
+The plugin saves a session when it ends, but on the Mac that does not always
+happen:
+
+| Agent | Saves live? |
+|---|---|
+| Claude Code | yes, when Hindsight answers (later sessions retry recent failures) |
+| Codex | only once its hooks are approved in Codex (`/hooks`); before 2026-12-07 they were not |
+| OpenCode | in a terminal (`opencode run`) yes; inside T3 Code never: the plugin's prompt hook and session-finished event do not arrive there (plugin 0.9.1, OpenCode 2.4.2) |
+
+`scripts/hindsight_catchup.py` fills the gap from the Mac. Every 15 minutes it
+finds sessions in mapped folders that Hindsight does not have and, when
+Hindsight answers, saves up to 25 per run: Claude Code and Codex through the
+plugin's own Stop hook (it keeps a cursor per session and skips what it saved),
+OpenCode by `opencode session export`, sent as `conversation:<id>` in the
+plugin's format. Paths with their own server under `paths` are left to that
+server.
+
+```sh
+scripts/hindsight-catchup-install.sh          # LaunchAgent; rerun after moving the checkout
+python3 -I scripts/hindsight_catchup.py --dry-run
+tail ~/Library/Logs/autolab-hindsight-catchup.log
+```
+
+It remembers what it handled in `~/.hindsight/autolab-catchup.json`.
 
 ## Backups
 
