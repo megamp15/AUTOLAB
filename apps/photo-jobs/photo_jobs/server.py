@@ -15,7 +15,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from . import albums, core, events, metadata, nodate, previews
+from . import albums, browse, core, events, metadata, nodate, previews
 from .immich import Immich, ImmichError
 from .jobs import Busy, Jobs, Missing
 
@@ -194,6 +194,15 @@ class App:
             if not isinstance(paths, list) or len(paths) > 5000:
                 raise ValueError('paths must be a list of up to 5000 files')
             return 202, {'job': j.start_trash_nodate(paths)}
+        if method == 'GET' and path == '/api/filed':
+            return 200, browse.folders(cfg)
+        if method == 'GET' and path == '/api/filed/files':
+            return 200, browse.files(cfg, one('path'), one('group'), max(0, int(one('offset') or 0)), min(int(one('limit') or 200), 2000))
+        if method == 'POST' and path == '/api/filed/move':
+            paths, to = body.get('paths', []), body.get('to')
+            if not isinstance(paths, list) or len(paths) > 5000 or not isinstance(to, dict):
+                raise ValueError('paths must be a list of up to 5000 files, and to says where they go')
+            return 202, {'job': j.start_refile(paths, to)}
         if method == 'GET' and path == '/api/job':
             return 200, {'job': j.status()}
         if method == 'GET' and path == '/api/activity':

@@ -10,7 +10,7 @@ import threading
 import time
 import uuid
 
-from . import albums, core, metadata, nodate, unzip
+from . import albums, browse, core, metadata, nodate, unzip
 from .immich import ImmichError
 
 
@@ -472,6 +472,27 @@ class Jobs:
             return {'run': run_id, 'failed': [{'src': m['src'], 'note': m['note']} for m in run['moves'] if m['status'] != 'moved'][:50]}
 
         return self.start('trash', work)
+
+    def start_refile(self, rels, to):
+        """Move filed photos to another event, an event of their own, loose in their month, _other
+        or _trash. One run in History; Undo puts them back."""
+        moves, left = browse.moves(self.cfg, rels, to)
+        if not moves:
+            raise ValueError(left[0]['note'] if left else 'nothing to move')
+
+        def work(progress):
+            run_id = uuid.uuid4().hex[:12]
+            record = lambda r: self._save('runs', {'id': run_id, 'plan': None, 'kind': 'refile', **r})
+            run = core.apply_moves(self.cfg, moves, progress, record)
+            scan = self._rescan(run)
+            if scan:
+                run['immich_scan'] = scan
+                record(run)
+            self._forget(core.handled_by(run))
+            failed = [{'src': m['src'], 'note': m['note']} for m in run['moves'] if m['status'] != 'moved']
+            return {'run': run_id, 'failed': (left + failed)[:50], 'immich_scan': run.get('immich_scan')}
+
+        return self.start('refile', work)
 
     def start_meta_edit(self, rels, body):
         """Write a date, a location and/or a description into these files, or copy them from a reference photo."""
