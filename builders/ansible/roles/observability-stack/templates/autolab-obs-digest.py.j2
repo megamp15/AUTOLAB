@@ -54,23 +54,25 @@ def pve(node, path):
     return get(f"https://{node['host']}:8006/api2/json{path}", {"Authorization": auth}, PVE_CTX)["data"]
 
 
-def guests_everywhere():
-    # (node, guest) for every non-template VM AUTOLAB made (tag autolab) on
-    # every node. A node can hold guests that are not AUTOLAB's — pve keeps
-    # the stopped qcicd VMs — and those are neither listed nor counted.
-    return [(n, g) for n in NODES for g in pve(n, "/cluster/resources?type=vm")
+def guests_on(node):
+    # Only non-template VMs AUTOLAB made, including tenant guests.
+    return [g for g in pve(node, "/cluster/resources?type=vm")
             if g.get("type") == "qemu" and not g.get("template")
             and "autolab" in str(g.get("tags", "")).split(";")]
 
 
+def guests_everywhere():
+    return [(node, guest) for node in NODES for guest in guests_on(node)]
+
+
+def excluded_on(node):
+    return {int(v) for job in pve(node, "/cluster/backup")
+            for v in str(job.get("exclude", "")).split(",") if v.strip()}
+
+
 def excluded_everywhere():
-    # VMIDs any node's vzdump job skips on purpose. Keyed by VMID alone because
-    # PBS is: every node backs up into the same datastore.
-    out = set()
-    for n in NODES:
-        for job in pve(n, "/cluster/backup"):
-            out.update(int(v) for v in str(job.get("exclude", "")).split(",") if v.strip())
-    return out
+    # Keyed by VMID alone because PBS is: nodes share a datastore.
+    return {vmid for node in NODES for vmid in excluded_on(node)}
 
 
 def vzdump_tasks(node, limit, completed=True):
@@ -125,8 +127,20 @@ def write_metrics():
     # --metrics: one textfile for Alloy's unix exporter, so Prometheus knows
     # each guest's newest backup and which guests the job skips on purpose.
     # The alert rules read these; the digest reads the same sources directly.
-    guests = [g for _, g in guests_everywhere()]
-    excluded = excluded_everywhere()
+    guests, excluded = [], set()
+    nodes_read = 0
+    for node in NODES:
+        try:
+            node_guests = guests_on(node)
+            node_excluded = excluded_on(node)
+        except (OSError, json.JSONDecodeError) as error:
+            print(f"backup metrics: {node['name']} unavailable: {error}", file=sys.stderr)
+            continue
+        guests.extend(node_guests)
+        excluded.update(node_excluded)
+        nodes_read += 1
+    if not nodes_read:
+        raise RuntimeError("backup metrics: no Proxmox node returned guest and backup job data")
     newest = {}
     for store in PBS_DATASTORES or [BACKUP_STORAGE]:
         for snap in complete_snapshots(store):
