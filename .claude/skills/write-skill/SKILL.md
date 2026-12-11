@@ -110,4 +110,5 @@ What runs on it:
 | `new-app` | an app of our own, from the template to released |
 | `cosmos-release` | release or roll back COSMOS |
 | `hermes-agent` | what the WhatsApp agent knows and reaches |
+| `hermes-profile` | a second agent inside Hermes for one job: its own prompt, tools and schedule |
 | `finance-upkeep` | the recurring chores on the deployed Sure |
