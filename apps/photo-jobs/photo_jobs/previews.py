@@ -51,6 +51,19 @@ def _vips(src, out, width):
     return False
 
 
+def _video_frame(src, out, width):
+    """Decode one frame, using the same cache and worker limit as photo previews."""
+    target = out + '.video.jpg'
+    done = subprocess.run(['ffmpeg', '-nostdin', '-loglevel', 'error', '-y', '-threads', '1',
+                           '-i', src, '-map', '0:v:0', '-frames:v', '1', '-filter_threads', '1',
+                           '-vf', f'scale={width}:{width}:force_original_aspect_ratio=decrease',
+                           '-threads', '1', target], capture_output=True, timeout=18)
+    if done.returncode == 0 and os.path.isfile(target):
+        os.replace(target, out)
+        return True
+    return False
+
+
 def _embedded(src, out):
     """The small JPEG the camera stored inside the file, when there is one."""
     for tag in ('ThumbnailImage', 'PreviewImage'):
@@ -71,7 +84,7 @@ def cover(cfg, rel):
     seen = 0
     for path in core.files_under(cfg.abs(rel)):
         seen += 1
-        if core.is_media(path) and not is_video(path):
+        if not os.path.islink(path) and core.is_media(path) and not is_video(path):
             return cfg.rel(path)
         if seen > 400:
             break
@@ -80,7 +93,7 @@ def cover(cfg, rel):
 
 def thumbnail(cfg, rel, width=240):
     """Path of a JPEG of this photo, at most `width` px on its long side (rounded up to a size
-    that is made). Raises NoPreview for videos and files nothing can draw, FileNotFoundError for
+    that is made). Raises NoPreview for files nothing can draw, FileNotFoundError for
     a path that is not there."""
     src = cfg.abs(rel)
     if os.path.isdir(src):              # a folder is shown by its first photo
@@ -88,7 +101,7 @@ def thumbnail(cfg, rel, width=240):
         if not inside:
             raise NoPreview(rel)
         return thumbnail(cfg, inside, width)
-    if not core.is_media(src) or is_video(src):
+    if not core.is_media(src):
         raise NoPreview(rel)
     st = os.stat(src)
     width = _width(width)
@@ -100,6 +113,18 @@ def thumbnail(cfg, rel, width=240):
     with _slots:
         if os.path.exists(out):
             return out
+        if is_video(src):
+            try:
+                if _video_frame(src, out, width):
+                    return out
+            except (FileNotFoundError, subprocess.TimeoutExpired):
+                pass
+            finally:
+                try:
+                    os.unlink(out + '.video.jpg')
+                except FileNotFoundError:
+                    pass
+            raise NoPreview(rel)
         try:
             if _vips(src, out, width):
                 return out

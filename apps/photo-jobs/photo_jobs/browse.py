@@ -42,7 +42,7 @@ def _browsable(cfg, rel):
     return '/'.join(parts)
 
 
-def files(cfg, rel, group='', offset=0, limit=200):
+def files(cfg, rel, group='', offset=0, limit=200, q='', ext=''):
     """A page of the photos in a folder, oldest first, and how many each day holds (each year, for
     a folder in _other, which spans many). A Live Photo is one entry: its clip travels with it.
     `group` is a day or a year to show alone, or 'none' for photos with no date."""
@@ -68,9 +68,12 @@ def files(cfg, rel, group='', offset=0, limit=200):
                      'size': size, 'video': previews.is_video(p), 'live': p in live})
     rows.sort(key=lambda r: (not r['taken'], r['taken'], r['path']))
     groups = collections.Counter(r['group'] for r in rows)
-    shown = [r for r in rows if not group or r['group'] == group]
+    types = sorted({previews.ext(r['path']).lstrip('.') for r in rows})
+    q = q.casefold().strip()
+    shown = [r for r in rows if (not group or r['group'] == group)
+             and q in r['name'].casefold() and (not ext or previews.ext(r['path']) == '.' + ext)]
     return {'folder': rel, 'total': len(rows), 'groups': dict(sorted(groups.items())), 'by': 'year' if width == 4 else 'day',
-            'matching': len(shown), 'offset': offset, 'files': shown[offset:offset + limit]}
+            'matching': len(shown), 'types': types, 'offset': offset, 'files': shown[offset:offset + limit]}
 
 
 def _target(cfg, to):

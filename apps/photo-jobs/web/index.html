@@ -6,14 +6,9 @@
 <title>Photos</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230A0A0A'/%3E%3Ccircle cx='16' cy='16' r='7' fill='none' stroke='%23F4F4F5' stroke-width='1.6'/%3E%3C/svg%3E">
 <meta name="theme-color" content="#08080A">
-<!--
-  Photo Jobs. The page is the design of home.lab.pmahir.space (Space Grotesk and IBM Plex Mono,
-  thin borders, ink on paper, the black hole behind everything) carrying a tool instead of a
-  list. Plain HTML and JS, no framework: the server serves this one file and answers /api/*.
--->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Space+Grotesk:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;650;700&display=swap" rel="stylesheet">
 <style>
   :root { --bg:#08080A; --fg:#F4F4F5; --ok:#7BC47F; --warn:#E3B341; --bad:#E5645C;
           --line:color-mix(in srgb,var(--fg) 22%,transparent); --soft:color-mix(in srgb,var(--fg) 8%,transparent);
@@ -21,31 +16,14 @@
   :root.light { --bg:#FFFFFF; --fg:#0A0A0A; --ok:#2E7D32; --warn:#9A6B00; --bad:#B3261E; }
   * { box-sizing:border-box; }
   html, body { margin:0; background:var(--bg); color:var(--fg); }
-  body { font-family:'Space Grotesk',system-ui,sans-serif; font-size:14px; line-height:1.5; min-height:100dvh; }
+  body { font-family:system-ui,system-ui,sans-serif; font-size:14px; line-height:1.5; min-height:100dvh; }
   a { color:inherit; }
-  .mono { font-family:'IBM Plex Mono',monospace; }
-  canvas#sky { position:fixed; inset:0; width:100%; height:100%; display:block; z-index:0; pointer-events:none; }
-  #app { position:relative; z-index:1; max-width:1500px; margin:0 auto; padding:clamp(14px,2vw,28px) clamp(14px,2vw,28px) 90px; display:flex; flex-direction:column; gap:14px; min-height:100dvh; }
+  .mono { font-family:var(--mono); }
   :focus-visible { outline:1px dashed var(--dim); outline-offset:3px; }
-
-  /* header: wordmark, tabs, clock — the same row as home */
-  #bar { display:flex; align-items:center; gap:12px 40px; flex-wrap:wrap; }
-  #brand { font-size:11px; letter-spacing:.34em; }
-  #brand span { opacity:.6; }
-  .tabs { display:flex; gap:28px; }
-  .tabs button { color:inherit; background:none; border:0; border-bottom:2px solid transparent; padding:6px 0; font:inherit; font-size:13px; cursor:pointer; }
-  .tabs button[aria-selected="true"] { border-bottom-color:currentColor; }
-  .tabs button:focus-visible { outline:none; border-bottom-style:dashed; border-bottom-color:currentColor; }
-  .tabs small { opacity:.6; margin-left:6px; font-family:'IBM Plex Mono',monospace; font-size:10.5px; }
-  #right { margin-left:auto; display:flex; align-items:center; gap:14px; }
-  #clock { font-size:11px; letter-spacing:.2em; font-variant-numeric:tabular-nums; }
-  #flip { width:30px; height:30px; padding:0; display:grid; place-items:center; cursor:pointer; background:transparent; color:var(--fg); border:1px solid var(--fg); border-radius:999px; }
-  hr.rule { border:0; height:1px; background:var(--fg); margin:0; width:100%; transform-origin:left; animation:rule 1s .15s both cubic-bezier(.2,.7,.2,1); }
-  @keyframes rule { from { transform:scaleX(0); } }
 
   /* panels, headings, buttons */
   .panel { border:1px solid var(--line); border-radius:6px; background:var(--panel); backdrop-filter:blur(6px); padding:16px 18px; position:relative; }
-  .head { font-family:'IBM Plex Mono',monospace; font-size:11px; letter-spacing:.3em; text-transform:uppercase; margin:0 0 12px; }
+  .head { font-family:var(--mono); font-size:11px; letter-spacing:.3em; text-transform:uppercase; margin:0 0 12px; }
   .head span { opacity:.75; }
   h2 { margin:0 0 4px; font-size:20px; font-weight:500; }
   p.muted, .muted { color:var(--dim); margin:0; }
@@ -60,7 +38,7 @@
   .tiles { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; }
   .tile { border:1px solid var(--line); border-radius:5px; padding:12px 14px; }
   .tile b { display:block; font-size:26px; font-weight:500; letter-spacing:.01em; font-variant-numeric:tabular-nums; }
-  .tile small { font-family:'IBM Plex Mono',monospace; font-size:10.5px; letter-spacing:.14em; text-transform:uppercase; color:var(--dim); }
+  .tile small { font-family:var(--mono); font-size:10.5px; letter-spacing:.14em; text-transform:uppercase; color:var(--dim); }
   .tile.kind { cursor:pointer; text-align:left; color:inherit; background:none; font:inherit; transition:border-color .2s, opacity .2s; }
   .tile.kind:hover { border-color:var(--fg); }
   .tile.kind.off { opacity:.4; }
@@ -87,8 +65,8 @@
   .item { display:grid; grid-template-columns:auto 84px minmax(0,1fr); gap:6px 14px; align-items:start; padding:9px 2px; border-bottom:1px solid var(--soft); transition:padding-left .2s; }
   .item:hover { padding-left:8px; }
   .item.off { opacity:.4; }
-  .tag { font-family:'IBM Plex Mono',monospace; font-size:10px; letter-spacing:.12em; text-transform:uppercase; border:1px solid var(--line); border-radius:3px; padding:2px 6px; text-align:center; align-self:start; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .path { font-family:'IBM Plex Mono',monospace; font-size:11.5px; overflow-wrap:anywhere; }
+  .tag { font-family:var(--mono); font-size:10px; letter-spacing:.12em; text-transform:uppercase; border:1px solid var(--line); border-radius:3px; padding:2px 6px; text-align:center; align-self:start; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .path { font-family:var(--mono); font-size:11.5px; overflow-wrap:anywhere; }
   .path .arrow { opacity:.5; margin:0 6px; }
   .path .to { opacity:.95; }
   .why { color:var(--dim); font-size:11.5px; margin-top:2px; }
@@ -96,12 +74,12 @@
   /* a moment: photos taken close together, decided as one */
   .moment { display:grid; grid-template-columns:28px minmax(0,1fr); gap:4px 12px; padding:12px; border-bottom:1px solid var(--soft); }
   .moment.off { opacity:.42; }
-  .moment h3 { margin:0; font:500 14px 'Space Grotesk',sans-serif; }
+  .moment h3 { margin:0; font:500 14px system-ui,sans-serif; }
   .moment .where { font-size:12.5px; overflow-wrap:anywhere; }
   .moment .strip { display:flex; gap:6px; flex-wrap:wrap; margin:6px 0 4px; }
   .moment .strip .thumb.blank { cursor:default; }
   .moment .acts { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
-  .live { font-family:'IBM Plex Mono',monospace; font-size:10px; letter-spacing:.1em; border:1px solid var(--line); border-radius:3px; padding:0 5px; margin-left:8px; color:var(--dim); }
+  .live { font-family:var(--mono); font-size:10px; letter-spacing:.1em; border:1px solid var(--line); border-radius:3px; padding:0 5px; margin-left:8px; color:var(--dim); }
   .bar { position:sticky; bottom:12px; z-index:3; display:flex; align-items:center; gap:14px; flex-wrap:wrap; border:1px solid var(--fg); border-radius:6px; background:color-mix(in srgb,var(--bg) 92%,transparent); backdrop-filter:blur(8px); padding:12px 16px; }
   input.search { background:transparent; color:inherit; border:1px solid var(--line); border-radius:4px; padding:6px 10px; font:inherit; font-size:12.5px; min-width:220px; }
   input.search:focus { border-color:var(--fg); outline:none; }
@@ -111,7 +89,7 @@
   .group header { display:flex; align-items:center; gap:12px; margin-bottom:6px; font-size:12px; color:var(--dim); }
   .copy { display:flex; align-items:flex-start; gap:10px; padding:4px 0; cursor:pointer; }
   .copy .path { flex:1 1 auto; }
-  .copy .keep { font-family:'IBM Plex Mono',monospace; font-size:10px; letter-spacing:.14em; text-transform:uppercase; color:var(--ok); }
+  .copy .keep { font-family:var(--mono); font-size:10px; letter-spacing:.14em; text-transform:uppercase; color:var(--ok); }
   .note { border-left:2px solid var(--warn); padding:2px 12px; margin:6px 0; color:var(--dim); font-size:12.5px; }
   .empty { padding:36px 12px; text-align:center; color:var(--dim); }
   .status-ok { color:var(--ok); } .status-bad { color:var(--bad); } .status-warn { color:var(--warn); }
@@ -133,11 +111,11 @@
   .stats.inline { margin:0; }
   .stat { display:flex; align-items:baseline; gap:8px; }
   .stat b { font-size:20px; font-weight:500; font-variant-numeric:tabular-nums; }
-  .stat small { font:10.5px 'IBM Plex Mono',monospace; letter-spacing:.14em; text-transform:uppercase; color:var(--dim); }
+  .stat small { font:10.5px var(--mono); letter-spacing:.14em; text-transform:uppercase; color:var(--dim); }
   .toolbar { display:flex; align-items:center; gap:10px 16px; flex-wrap:wrap; margin-bottom:10px; }
   .chips { display:flex; gap:6px; flex-wrap:wrap; }
   .chip { color:inherit; background:none; border:1px solid var(--line); border-radius:999px; padding:4px 12px; font:inherit; font-size:12px; cursor:pointer; display:inline-flex; gap:8px; align-items:baseline; transition:background-color .15s, border-color .15s, color .15s; }
-  .chip small { font:10.5px 'IBM Plex Mono',monospace; color:var(--dim); }
+  .chip small { font:10.5px var(--mono); color:var(--dim); }
   .chip:hover { border-color:var(--fg); }
   .chip.on { background:var(--fg); color:var(--bg); border-color:var(--fg); }
   .chip.on small { color:inherit; opacity:.7; }
@@ -165,19 +143,19 @@
   .tr.inert .tick { opacity:.3; cursor:default; }
   .album-row { display:grid; grid-template-columns:28px 72px minmax(150px,1.3fr) minmax(160px,1fr) 150px 160px; gap:8px 14px; padding:10px 12px; border-bottom:1px solid var(--soft); align-items:center; }
   .album-row:not(.album-head):hover { background:var(--soft); }
-  .album-head { position:sticky; top:0; z-index:2; background:color-mix(in srgb,var(--bg) 94%,var(--fg)); font:10.5px 'IBM Plex Mono',monospace; letter-spacing:.14em; text-transform:uppercase; color:var(--dim); border-bottom:1px solid var(--line); }
+  .album-head { position:sticky; top:0; z-index:2; background:color-mix(in srgb,var(--bg) 94%,var(--fg)); font:10.5px var(--mono); letter-spacing:.14em; text-transform:uppercase; color:var(--dim); border-bottom:1px solid var(--line); }
   .album-name { width:100%; min-width:0; }
-  .album-state { font:10.5px 'IBM Plex Mono',monospace; color:var(--dim); }
+  .album-state { font:10.5px var(--mono); color:var(--dim); }
   .album-state.ready, .album-state.add { color:var(--ok); }
   .album-state.not_scanned { color:var(--warn); }
-  .th { position:sticky; top:0; z-index:2; background:color-mix(in srgb,var(--bg) 94%,var(--fg)); font:10.5px 'IBM Plex Mono',monospace; letter-spacing:.14em; text-transform:uppercase; color:var(--dim); border-bottom:1px solid var(--line); align-items:center; }
-  .tr .name { font-weight:500; font-family:'Space Grotesk',sans-serif; overflow-wrap:anywhere; }
+  .th { position:sticky; top:0; z-index:2; background:color-mix(in srgb,var(--bg) 94%,var(--fg)); font:10.5px var(--mono); letter-spacing:.14em; text-transform:uppercase; color:var(--dim); border-bottom:1px solid var(--line); align-items:center; }
+  .tr .name { font-weight:500; font-family:system-ui,sans-serif; overflow-wrap:anywhere; }
   .immich-status { margin-top:10px; font-size:11.5px; display:flex; align-items:center; gap:8px; color:var(--dim); }
   .immich-status.status-ok { color:var(--ok); } .immich-status.status-bad { color:var(--bad); }
   h2.status-bad { color:var(--bad); }
   /* previews: a thumbnail opens the viewer; nothing here animates */
   .thumb { width:64px; height:64px; border-radius:4px; border:1px solid var(--line); background:var(--soft); object-fit:cover; display:block; cursor:zoom-in; flex:none; }
-  .thumb.blank { display:grid; place-items:center; text-align:center; font:9px 'IBM Plex Mono',monospace; letter-spacing:.08em; color:var(--dim); }
+  .thumb.blank { display:grid; place-items:center; text-align:center; font:9px var(--mono); letter-spacing:.08em; color:var(--dim); }
   .tr.pics { grid-template-columns:28px 72px 92px minmax(0,1.25fr) minmax(0,1.25fr) minmax(0,1fr); }
   .copy .thumb { width:56px; height:56px; }
   .group header .btn { margin-left:auto; }
@@ -193,7 +171,7 @@
   .frame { background:var(--soft); border:1px solid var(--line); border-radius:4px; min-height:180px; display:grid; place-items:center; overflow:hidden; }
   .frame img, .frame video { max-width:100%; max-height:66dvh; display:block; }
   .frame .blank { padding:40px 12px; color:var(--dim); font-size:12.5px; text-align:center; }
-  .facts { display:grid; grid-template-columns:auto 1fr; gap:1px 14px; font:11.5px 'IBM Plex Mono',monospace; color:var(--dim); }
+  .facts { display:grid; grid-template-columns:auto 1fr; gap:1px 14px; font:11.5px var(--mono); color:var(--dim); }
   .facts dt { opacity:.75; } .facts dd { margin:0; color:var(--fg); }
   .note.ok { border-left-color:var(--ok); color:var(--fg); }
   .shots { display:grid; grid-template-columns:repeat(auto-fill,minmax(168px,1fr)); gap:12px; margin-top:12px; }
@@ -202,22 +180,22 @@
   .shot .thumb { width:100%; height:150px; }
   .shot .tick { position:absolute; top:14px; left:14px; z-index:1; background:var(--bg); }
   .shot .name { font-size:12px; overflow-wrap:anywhere; }
-  .shot .meta { font:10.5px 'IBM Plex Mono',monospace; color:var(--dim); }
-  .last { font:11px 'IBM Plex Mono',monospace; color:var(--dim); margin-top:8px; letter-spacing:.02em; }
+  .shot .meta { font:10.5px var(--mono); color:var(--dim); }
+  .last { font:11px var(--mono); color:var(--dim); margin-top:8px; letter-spacing:.02em; }
   .metaform { display:flex; flex-wrap:wrap; gap:8px 12px; align-items:center; padding:8px 2px; border-top:1px solid var(--soft); font-size:12.5px; }
-  .metaform .lab { font:10.5px 'IBM Plex Mono',monospace; letter-spacing:.14em; text-transform:uppercase; color:var(--dim); min-width:92px; }
+  .metaform .lab { font:10.5px var(--mono); letter-spacing:.14em; text-transform:uppercase; color:var(--dim); min-width:92px; }
   .metaform input.field { min-width:0; }
   .metaform label { display:inline-flex; align-items:center; gap:6px; cursor:pointer; }
   .refchip { display:inline-flex; align-items:center; gap:10px; border:1px solid var(--line); border-radius:5px; padding:3px 10px 3px 3px; max-width:420px; }
   .refchip .thumb { width:40px; height:40px; }
-  .shot .where { font:10.5px 'IBM Plex Mono',monospace; color:var(--dim); overflow-wrap:anywhere; }
-  .shot .facts2 { font:11px 'IBM Plex Mono',monospace; }
+  .shot .where { font:10.5px var(--mono); color:var(--dim); overflow-wrap:anywhere; }
+  .shot .facts2 { font:11px var(--mono); }
   /* our own controls, the same in every browser */
   * { scrollbar-width:thin; scrollbar-color:color-mix(in srgb,var(--fg) 28%,transparent) transparent; }
   ::-webkit-scrollbar { width:9px; height:9px; } ::-webkit-scrollbar-track { background:transparent; }
   ::-webkit-scrollbar-thumb { background:color-mix(in srgb,var(--fg) 26%,transparent); border-radius:9px; border:2px solid transparent; background-clip:content-box; }
   /* the folder browser in "Send to a folder" */
-  .crumbs { display:flex; align-items:center; gap:6px; flex-wrap:wrap; font:12px 'IBM Plex Mono',monospace; margin-bottom:8px; }
+  .crumbs { display:flex; align-items:center; gap:6px; flex-wrap:wrap; font:12px var(--mono); margin-bottom:8px; }
   .crumbs button { color:var(--dim); background:none; border:0; padding:2px 0; font:inherit; cursor:pointer; } .crumbs button:hover, .crumbs button.on { color:var(--fg); }
   .flist { border:1px solid var(--line); border-radius:4px; height:220px; overflow:auto; padding:4px; display:flex; flex-direction:column; gap:1px; }
   .flist > .muted { padding:8px 10px; font-size:12.5px; }
@@ -230,13 +208,13 @@
   .shots .empty { grid-column:1 / -1; }
   .shot.folder { cursor:pointer; }
   .shot.folder:hover { border-color:var(--fg); }
-  .shots h3 { grid-column:1 / -1; margin:10px 0 0; font:500 13px 'Space Grotesk',sans-serif; }
+  .shots h3 { grid-column:1 / -1; margin:10px 0 0; font:500 13px system-ui,sans-serif; }
   .pick { max-height:240px; overflow:auto; border:1px solid var(--line); border-radius:4px; margin-top:8px; }
   .pick button { display:flex; gap:10px; width:100%; text-align:left; color:inherit; background:none; border:0; border-top:1px solid var(--line); padding:7px 10px; font:inherit; font-size:12.5px; cursor:pointer; }
   .pick button:first-child { border-top:0; }
   .pick button:hover { background:var(--soft); }
   .pick button.on { background:var(--fg); color:var(--bg); }
-  .pick small { margin-left:auto; font:10.5px 'IBM Plex Mono',monospace; opacity:.7; }
+  .pick small { margin-left:auto; font:10.5px var(--mono); opacity:.7; }
   .stickybar { position:sticky; top:0; z-index:5; background:var(--bg); padding:2px 0 4px; margin-bottom:6px; }
   .stickybar .toolbar { margin-bottom:6px; }
   .picker { user-select:none; -webkit-user-select:none; }
@@ -244,9 +222,9 @@
   .nrow { display:grid; grid-template-columns:28px 52px minmax(0,1fr) 170px 76px 100px; gap:4px 14px; align-items:center; padding:6px 12px; border-bottom:1px solid var(--soft); cursor:default; }
   .nrow:not(.head):hover { background:var(--soft); } .nrow.on { background:var(--soft); }
   .nrow .thumb { width:44px; height:44px; }
-  .nrow .name { overflow-wrap:anywhere; font-size:12.5px; } .nrow .where { font:10.5px 'IBM Plex Mono',monospace; color:var(--dim); overflow-wrap:anywhere; }
-  .nrow .num { font:11px 'IBM Plex Mono',monospace; color:var(--dim); }
-  .nrow.head { font:10.5px 'IBM Plex Mono',monospace; letter-spacing:.14em; text-transform:uppercase; color:var(--dim); border-bottom:1px solid var(--line); }
+  .nrow .name { overflow-wrap:anywhere; font-size:12.5px; } .nrow .where { font:10.5px var(--mono); color:var(--dim); overflow-wrap:anywhere; }
+  .nrow .num { font:11px var(--mono); color:var(--dim); }
+  .nrow.head { font:10.5px var(--mono); letter-spacing:.14em; text-transform:uppercase; color:var(--dim); border-bottom:1px solid var(--line); }
   .nlist { margin-top:12px; border:1px solid var(--line); border-radius:5px; overflow:hidden; }
   .selbtn { display:inline-flex; align-items:center; justify-content:space-between; gap:12px; min-width:150px; cursor:pointer; text-align:left; }
   .selbtn svg { opacity:.65; flex:none; display:block; }
@@ -266,7 +244,7 @@
   .navbtn { width:28px; height:28px; display:grid; place-items:center; background:none; border:0; border-radius:4px; color:inherit; cursor:pointer; padding:0; }
   .navbtn:hover { background:var(--soft); }
   .calgrid { display:grid; grid-template-columns:repeat(7,1fr); gap:2px; }
-  .dow { font:10px 'IBM Plex Mono',monospace; letter-spacing:.08em; color:var(--dim); text-align:center; padding:5px 0; }
+  .dow { font:10px var(--mono); letter-spacing:.08em; color:var(--dim); text-align:center; padding:5px 0; }
   .day { aspect-ratio:1; border:0; background:none; color:inherit; border-radius:4px; font:inherit; font-size:12.5px; cursor:pointer; padding:0; font-variant-numeric:tabular-nums; }
   .day:hover:not(:disabled) { background:var(--soft); } .day.out { opacity:.38; } .day.today { box-shadow:inset 0 0 0 1px var(--dim); }
   .day.picked { background:var(--fg); color:var(--bg); opacity:1; } .day:disabled { opacity:.18; cursor:default; }
@@ -288,29 +266,36 @@
     .album-row { grid-template-columns:24px minmax(0,1fr); } .album-row > :nth-child(n+3) { grid-column:2; } .album-head { display:none; } }
   @media (prefers-reduced-motion: reduce) { * { animation:none !important; transition:none !important; } }
 </style>
+<link rel="stylesheet" href="/workspace.css">
 </head>
 <body>
-<canvas id="sky" aria-hidden="true"></canvas>
 <div id="app">
-  <div id="bar">
-    <span id="brand" class="mono">AUTOLAB <span>/ PHOTOS</span></span>
-    <nav class="tabs" role="tablist" aria-label="Photo jobs">
-      <button type="button" role="tab" data-tab="inbox" aria-selected="true">Inbox</button>
-      <button type="button" role="tab" data-tab="duplicates" aria-selected="false">Duplicates</button>
-      <button type="button" role="tab" data-tab="nodate" aria-selected="false">No date<small id="nodate-count"></small></button>
-      <button type="button" role="tab" data-tab="filed" aria-selected="false">Events</button>
-      <button type="button" role="tab" data-tab="meta" aria-selected="false">Find &amp; edit</button>
-      <button type="button" role="tab" data-tab="albums" aria-selected="false">Albums</button>
-      <button type="button" role="tab" data-tab="immich" aria-selected="false">Immich trash</button>
-      <button type="button" role="tab" data-tab="history" aria-selected="false">History<small id="runs-count"></small></button>
+  <header id="bar">
+    <span id="brand"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>Photo Jobs</span>
+    <nav class="tabs" aria-label="Photo Jobs">
+      <button type="button" data-tab="inbox">Inbox</button>
+      <button type="button" data-tab="filed">Events</button>
+      <button type="button" data-tab="folders">Folders</button>
+      <button type="button" data-tab="nodate">No date<small id="nodate-count"></small></button>
     </nav>
     <div id="right">
-      <span id="jobchip" class="mono muted" style="font-size:11px; letter-spacing:.14em;" hidden></span>
-      <span id="clock" class="mono">--:--</span>
+      <span id="jobchip" class="mono muted" aria-live="polite" hidden></span>
+      <button id="upload-button" class="btn primary" type="button" aria-label="Upload to inbox"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V3m-5 5 5-5 5 5M4 16v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></svg><span id="upload-label">Upload</span></button>
+      <input id="upload-picker" type="file" multiple hidden>
+      <details id="tools-menu" class="more-menu">
+        <summary class="btn quiet">Tools</summary>
+        <div class="menu-items" aria-label="Photo tools">
+          <button type="button" class="btn quiet" data-tab="duplicates">Duplicates</button>
+          <button type="button" class="btn quiet" data-tab="meta">Find &amp; edit</button>
+          <button type="button" class="btn quiet" data-tab="albums">Albums</button>
+          <button type="button" class="btn quiet" data-tab="immich">Immich trash</button>
+          <button type="button" class="btn quiet" data-tab="history">History <small id="runs-count"></small></button>
+        </div>
+      </details>
       <button id="flip" type="button" aria-label="Switch theme"></button>
     </div>
-  </div>
-  <hr class="rule">
+  </header>
+  <section id="upload-progress" class="panel" aria-label="Inbox upload" aria-live="polite" hidden></section>
   <div id="lost" class="panel status-bad" hidden>Lost contact with the photo service (it may be restarting). Reconnecting…</div>
   <main id="main"></main>
 </div>
@@ -323,12 +308,11 @@
   'use strict';
   const $ = (s, r = document) => r.querySelector(s);
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
-  const clamp = v => v < 0 ? 0 : v > 1 ? 1 : v;
-  const KIND_LABEL = { screenshot: 'screenshot', saved: 'saved picture', trip: 'event', stay: 'stays', refile: 'moved', trash: 'to _trash', sorted: 'dated', folder: 'your folder', 'no date': 'no date', event: 'event', merged: 'merged', duplicate: 'duplicate', sidecar: 'sidecar' };
+  const KIND_LABEL = { screenshot: 'screenshot', saved: 'saved picture', trip: 'events', stay: 'stays', refile: 'moved', trash: 'to _trash', sorted: 'dated', folder: 'your folder', 'no date': 'no date', event: 'event folders', merged: 'merged', duplicate: 'duplicate', sidecar: 'sidecar' };
   const fmtGiB = b => b >= 1073741824 ? (b / 1073741824).toFixed(1) + ' GiB' : b >= 1048576 ? (b / 1048576).toFixed(b >= 1.05e7 ? 0 : 1) + ' MiB' : Math.max(1, Math.round(b / 1024)) + ' KiB';
   const ago = t => { const s = Date.now() / 1000 - t; return s < 90 ? 'just now' : s < 5400 ? Math.round(s / 60) + ' min ago' : s < 129600 ? Math.round(s / 3600) + ' h ago' : new Date(t * 1000).toLocaleDateString([], { month: 'short', day: 'numeric' }); };
 
-  const TABS = ['inbox', 'duplicates', 'nodate', 'filed', 'meta', 'albums', 'immich', 'history'];
+  const TABS = ['inbox', 'duplicates', 'nodate', 'filed', 'folders', 'meta', 'albums', 'immich', 'history'];
   const state = { tab: location.hash.slice(1) || 'inbox', status: null, job: null, dark: true, runs: [], immichInfo: null, activity: [], loading: {},
                   sort: { plan: null, rows: [], total: 0, shown: 0, filter: { kind: '', pair: false, video: false, types: [], q: '', moment: '', ticked: false }, done: null, view: 'files', moments: [], mtotal: 0, last: null },
                   dupes: { plan: null, groups: [], total: 0, q: '', scope: '', done: null },
@@ -341,8 +325,11 @@
   if (!TABS.includes(state.tab)) state.tab = 'inbox';
   // What you were looking at: the filters and search boxes survive a reload. (The scans themselves are saved by the service.)
   const savedUI = (() => { try { return JSON.parse(localStorage.getItem('photos-ui')) || {}; } catch (e) { return {}; } })();
-  const saveUI = () => { try { localStorage.setItem('photos-ui', JSON.stringify({ sort: state.sort.filter, dupesQ: state.dupes.q, dupesScope: state.dupes.scope, immich: state.immich.filter,
-    nodate: { q: state.nodate.q, date: state.nodate.date, time: state.nodate.time, view: state.nodate.view, filter: state.nodate.filter }, meta: { q: state.meta.q, folder: state.meta.folder, kind: state.meta.kind } })); } catch (e) {} };
+  const views = savedUI.views || {};
+  const getView = page => views[page] === 'table' ? 'table' : 'grid';
+  const setView = (page, view) => { views[page] = view; saveUI(); };
+  const saveUI = () => { try { localStorage.setItem('photos-ui', JSON.stringify({ views, sort: state.sort.filter, dupesQ: state.dupes.q, dupesScope: state.dupes.scope, immich: state.immich.filter,
+    nodate: { q: state.nodate.q, type: state.nodate.type, date: state.nodate.date, time: state.nodate.time, view: state.nodate.view, filter: state.nodate.filter }, meta: { q: state.meta.q, folder: state.meta.folder, kind: state.meta.kind } })); } catch (e) {} };
   Object.assign(state.nodate, savedUI.nodate || {}); Object.assign(state.meta, savedUI.meta || {});
   addEventListener('pagehide', () => saveUI());                              // filters change without a redraw, so save on the way out
   document.addEventListener('visibilitychange', () => { if (document.hidden) saveUI(); });
@@ -528,20 +515,15 @@
     return { select, multi, date, time, check };
   })();
 
-  // ---- theme, clock ---------------------------------------------------------------------------
+  // ---- theme ---------------------------------------------------------------------------
   const SUN = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
   const MOON = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg>';
   function paintTheme() {
     document.documentElement.classList.toggle('light', !state.dark);
     $('#flip').innerHTML = state.dark ? SUN : MOON;
-    document.querySelector('meta[name=theme-color]').content = state.dark ? '#08080A' : '#FFFFFF';
-    skyDirty = true;
+    document.querySelector('meta[name=theme-color]').content = state.dark ? '#050505' : '#f4f4f2';
   }
   $('#flip').addEventListener('click', () => { state.dark = !state.dark; try { localStorage.setItem('photos-dark', state.dark ? '1' : '0'); } catch (e) {} paintTheme(); });
-  const pad = n => String(n).padStart(2, '0');
-  const tick = () => { const d = new Date(); $('#clock').textContent = pad(d.getHours()) + ':' + pad(d.getMinutes()); };
-  tick(); setInterval(tick, 1000);
-
   // ---- the job: one at a time, polled while it runs --------------------------------------------
   let poller = 0;
   function watchJob(job) {
@@ -610,6 +592,7 @@
       }
       side.done = j.result.run;
     }
+    disk.page = null;
     if (j.kind !== 'refile') Object.assign(state.filed, { list: null, page: null });   // an apply or an undo may have moved filed photos
     await refresh();
     render();
@@ -681,10 +664,11 @@
     state.runs = (await api('/runs')).runs;
     state.activity = (await api('/activity')).activity;
     const c = $('#runs-count'); c.textContent = state.runs.length ? state.runs.length : '';
-    const nd = $('#nodate-count'); nd.textContent = state.status.inbox.no_date || '';
+    const nd = $('#nodate-count'); nd.textContent = state.status.inbox.no_date ? ' ' + n0(state.status.inbox.no_date) : '';
   }
   async function loadSort(id, resumed) {
     const s = state.sort;
+    if (!resumed) s.inboxMode = 'review';
     s.plan = await api('/plans/' + id); s.done = null; s.filter = { kind: '', pair: false, video: false, types: [], q: '', moment: '', ticked: false }; s.moments = []; s.last = null;
     if (!s.plan.stats.moments) s.view = 'files';
     if (resumed && savedUI.sort) { const f = savedUI.sort; s.filter = { kind: (s.plan.stats.kinds || {})[f.kind] ? f.kind : '', pair: !!f.pair && !!s.plan.stats.pairs, video: !f.pair && !!f.video && !!s.plan.videos, types: (f.types || []).filter(t => (s.plan.types || {})[t]), q: f.q || '', moment: '', ticked: false }; }
@@ -748,7 +732,7 @@
       state.loading[kind] = false; if (state.tab === tab) render();
     }));
   }
-  const restoring = (kind, side) => state.loading[kind] ? el('div', 'empty', 'Loading your last scan…') : side.loadError ? el('div', 'note bad', 'Could not load your last scan: ' + side.loadError) : null;
+  const restoring = (kind, side) => state.loading[kind] ? loading('Loading saved scan') : side.loadError ? el('div', 'note bad', 'Could not load your last scan: ' + side.loadError) : null;
 
   // ---- views ------------------------------------------------------------------------------------
   const main = $('#main');
@@ -757,18 +741,33 @@
   function render() {
     const keep = state.tab === 'inbox' && sortUI && sortUI.body.isConnected ? { view: state.sort.view, top: sortUI.body.scrollTop } : null;
     fit(false);
-    document.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === state.tab)));
+    document.querySelectorAll('[data-tab]').forEach(b => {
+      b.setAttribute('aria-selected', String(b.dataset.tab === state.tab));
+      if (b.dataset.tab === state.tab) b.setAttribute('aria-current', 'page');
+      else b.removeAttribute('aria-current');
+    });
     main.replaceChildren();
-    ({ inbox: viewInbox, duplicates: viewDupes, nodate: viewNoDate, filed: viewFiled, meta: viewMeta, albums: viewAlbums, immich: viewImmich, history: viewHistory })[state.tab]();
+    ({ inbox: viewInbox, duplicates: viewDupes, nodate: viewNoDate, filed: viewFiled, folders: () => viewDisk(), meta: viewMeta, albums: viewAlbums, immich: viewImmich, history: viewHistory })[state.tab]();
     const p = progressBlock(); if (p) main.prepend(p);
     if (keep && sortUI && state.sort.view === keep.view) sortUI.body.scrollTop = keep.top;
     saveUI();
   }
-  document.querySelector('.tabs').addEventListener('click', e => {
+  function navigate(tab) {
+    state.tab = tab;
+    $('#tools-menu').open = false;
+    history.replaceState(null, '', '#' + tab);
+    render();
+  }
+  $('#bar').addEventListener('click', e => {
     const t = e.target.closest('[data-tab]'); if (!t) return;
-    state.tab = t.dataset.tab; history.replaceState(null, '', '#' + state.tab); render();
+    if (t.dataset.tab === 'folders' && state.tab !== 'folders') openDisk('', 'folders');
+    else navigate(t.dataset.tab);
   });
-  addEventListener('hashchange', () => { const t = location.hash.slice(1); if (TABS.includes(t) && t !== state.tab) { state.tab = t; render(); } });
+  document.addEventListener('click', e => {
+    const menu = $('#tools-menu');
+    if (menu.open && !menu.contains(e.target)) menu.open = false;
+  });
+  addEventListener('hashchange', () => { const t = location.hash.slice(1); if (TABS.includes(t) && t !== state.tab) navigate(t); });
   function doneBanner(side) {
     if (!side.done) return null;
     const run = state.runs.find(r => r.id === side.done);
@@ -814,12 +813,14 @@
   function nearEnd(body, more) { body.addEventListener('scroll', () => { if (body.scrollTop + body.clientHeight > body.scrollHeight - 320) more(); }); }
   function chip(label, n, active, onclick, hint) {
     const c = el('button', 'chip' + (active ? ' on' : '')); c.type = 'button'; c.title = hint || '';
+    c.setAttribute('aria-pressed', String(active));
     c.append(document.createTextNode(label), el('small', null, n.toLocaleString())); c.onclick = onclick; return c;
   }
-  function segmented(options, current, onpick) {
+  function segmented(options, current, onpick, label = 'Mode') {
     const box = el('div', 'seg');
+    box.setAttribute('role', 'group'); box.setAttribute('aria-label', label);
     options.forEach(([value, label, hint, danger]) => {
-      const b = el('button', (value === current ? 'on' : '') + (danger ? ' danger' : ''), label); b.type = 'button'; b.title = hint; b.onclick = () => onpick(value); box.append(b);
+      const b = el('button', (value === current ? 'on' : '') + (danger ? ' danger' : ''), label); b.type = 'button'; b.title = hint || ''; b.setAttribute('aria-pressed', String(value === current)); b.onclick = () => onpick(value); box.append(b);
     });
     return box;
   }
@@ -887,13 +888,18 @@
   const qs = o => new URLSearchParams(o).toString();
   const blank = (text, cls) => el('span', 'thumb blank ' + (cls || ''), text);
   // A small picture of a file; clicking it calls onopen. A video or a folder gets a label instead.
-  function thumb(rel, onopen, { w = 240, label = '', folder = false } = {}) {
+  function thumb(rel, onopen, { w = 240, label = '', folder = false, version = '' } = {}) {
+    const fallback = () => {
+      const b = blank(label);
+      if (!label) b.innerHTML = icon(folder ? 'folder' : VIDEO_EXT.test(rel) ? 'video' : MEDIA_EXT.test(rel) ? 'image' : 'file');
+      return b;
+    };
     let t;
-    if (!folder && !MEDIA_EXT.test(rel)) t = blank(label || '—');
-    else if (!folder && VIDEO_EXT.test(rel)) t = blank('VIDEO');
+    if (!folder && !MEDIA_EXT.test(rel)) t = fallback();
     else {
-      t = el('img', 'thumb'); t.loading = 'lazy'; t.decoding = 'async'; t.alt = ''; t.src = '/api/preview?' + qs({ path: rel, w });
-      t.onerror = () => { const b = blank('NO PREVIEW'); b.onclick = t.onclick; t.replaceWith(b); };
+      t = el('img', 'thumb'); t.loading = 'lazy'; t.decoding = 'async'; t.alt = '';
+      t.src = '/api/preview?' + qs({ path: rel, w, ...(version ? { v: version } : {}) });
+      t.onerror = () => { const b = fallback(); b.onclick = t.onclick; t.replaceWith(b); };
     }
     if (onopen && (folder || MEDIA_EXT.test(rel))) t.onclick = e => { e.preventDefault(); e.stopPropagation(); onopen(); };
     else t.style.cursor = 'default';
@@ -903,10 +909,19 @@
   viewer.addEventListener('click', e => { if (e.target === viewer) viewer.close(); });
   const fmtDate = t => new Date(t * 1000).toLocaleString([], { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
   // One photo big, or several side by side with a check that they really are the same bytes.
-  function openViewer(items, title) {
+  let viewerSequence = null;
+  function openViewer(items, title, sequence = null) {
+    viewerSequence = sequence;
     viewer.replaceChildren();
     const top = el('div', 'row'), close = el('button', 'btn small quiet', 'Close'); close.onclick = () => viewer.close();
-    top.append(el('h2', 'grow', title), close);
+    top.append(el('h2', 'grow', title));
+    if (sequence) {
+      const prev = actionButton('Previous', () => sequence.open(sequence.index - 1));
+      const next = actionButton('Next', () => sequence.open(sequence.index + 1));
+      prev.disabled = sequence.index === 0; next.disabled = sequence.index === sequence.count - 1;
+      top.append(prev, el('span', 'muted mono', `${sequence.index + 1} / ${sequence.count}`), next);
+    }
+    top.append(close);
     const verdict = el('div', 'note'); verdict.hidden = items.length < 2;
     if (items.length > 1) verdict.textContent = 'Comparing the files byte by byte…';
     const grid = el('div', 'viewer-grid');
@@ -935,46 +950,352 @@
                                   : 'Not identical: at least one of these files differs from the first. Look closely before removing any.';
       }).catch(() => { verdict.textContent = 'Could not compare the files.'; });
     }
-    viewer.showModal();
+    if (!viewer.open) viewer.showModal();
+    else close.focus();
+  }
+
+  viewer.addEventListener('keydown', e => {
+    if (!viewerSequence || e.target.closest('video')) return;
+    const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+    if (step) { e.preventDefault(); viewerSequence.open(viewerSequence.index + step); }
+  });
+
+  // Photo Jobs' plain-DOM versions of COSMOS's outline controls and dot-sphere loader.
+  const icons = {
+    folder: '<path d="M2 7V5a2 2 0 0 1 2-2h4l3 3h9a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2Z"/>',
+    image: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/>',
+    video: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3Z"/>',
+    file: '<path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9Zm0 0v7h7"/>',
+  };
+  const icon = name => `<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${icons[name]}</svg>`;
+  function loading(label) {
+    const wrap = el('div', 'work-loader'), canvas = el('canvas');
+    wrap.setAttribute('role', 'status'); canvas.setAttribute('aria-hidden', 'true');
+    wrap.append(canvas, el('span', null, label));
+    const dim = Math.round(36 * Math.min(devicePixelRatio || 1, 3));
+    canvas.width = canvas.height = dim;
+    const ctx = canvas.getContext('2d'), motion = matchMedia('(prefers-reduced-motion: reduce)');
+    function paint(t) {
+      if (!wrap.isConnected || !ctx) return;
+      ctx.clearRect(0, 0, dim, dim);
+      ctx.fillStyle = getComputedStyle(wrap).getPropertyValue('--ok').trim();
+      for (let band = 0; band < 7; band++) {
+        const lat = Math.PI * ((band + .5) / 7 - .5);
+        const count = Math.round(13 * Math.cos(lat));
+        for (let dot = 0; dot < count; dot++) {
+          const lon = 2 * Math.PI * dot / count + (motion.matches ? band / 3 : t * (.00012 + band * .00008));
+          const x = Math.cos(lat) * Math.sin(lon), y = Math.sin(lat), z = Math.cos(lat) * Math.cos(lon);
+          ctx.globalAlpha = .28 + .72 * (z + 1) / 2;
+          ctx.beginPath();
+          ctx.arc(dim * (.5 + x * .43), dim * (.5 + (y * .92 - z * .39) * .43), dim * .022, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      if (!motion.matches) requestAnimationFrame(paint);
+    }
+    requestAnimationFrame(paint);
+    return wrap;
+  }
+
+  function titleRow(title, ...actions) {
+    const row = el('div', 'media-heading');
+    row.append(el('h1', 'page-title', title), spacer(), ...actions);
+    return row;
+  }
+  const actionButton = (text, run, style = 'quiet') => {
+    const b = el('button', 'btn ' + style, text); b.type = 'button'; b.onclick = run; return b;
+  };
+  const viewSwitch = (view, change) => segmented([['grid', 'Grid'], ['table', 'Table']], view, change, 'View');
+  const TYPE = path => (path.split('/').pop().split('.').pop() || '').toUpperCase();
+  const takenLabel = f => f.taken ? f.taken.slice(0, 10) : f.modified ? new Date(f.modified * 1000).toLocaleDateString() : '—';
+  function photoButton(path, open, { w = 640, folder = false, version = '' } = {}) {
+    const b = el('button', 'photo-open');
+    b.type = 'button'; b.onclick = open; b.setAttribute('aria-label', 'Open ' + path.split('/').pop());
+    const pic = thumb(path, null, { folder, w, version });
+    pic.style.cursor = '';
+    b.append(pic);
+    return b;
+  }
+  function fileHeader(check, date = 'Date') {
+    const row = el('div', 'file-header' + (check ? '' : ' no-check'));
+    row.append(...(check ? [el('span')] : []), ...['', 'File', date, 'Type', 'Size'].map(text => el('span', null, text)));
+    return row;
+  }
+  function photoEntry(f, view, open, box) {
+    const grid = view === 'grid', name = f.name || f.path.split('/').pop();
+    const entry = el('div', grid ? 'media-tile' : 'file-line' + (box ? '' : ' no-check'));
+    entry.title = f.path;
+    const photo = photoButton(f.path, open, { w: grid ? 640 : 240, version: f.version });
+    if (box) entry.append(box);
+    entry.append(photo);
+    if (!grid) {
+      entry.append(el('span', 'name', name), el('span', 'num taken', takenLabel(f)), el('span', 'num', f.type?.toUpperCase() || TYPE(f.path)), el('span', 'num bytes', fmtGiB(f.size)));
+    } else {
+      if (f.video || VIDEO_EXT.test(f.path) || f.live || f.media === false) {
+        entry.append(el('span', 'media-badge', f.live ? 'LIVE' : VIDEO_EXT.test(f.path) ? 'VIDEO' : (f.type || 'FILE').toUpperCase()));
+      }
+      if (f.media === false) {
+        const cap = el('span', 'photo-caption'); cap.append(el('span', null, name)); entry.append(cap);
+      }
+    }
+    return entry;
+  }
+  function coverButton(f, open, detail = '') {
+    const b = actionButton('', open, 'cover-open media-tile');
+    b.className = 'cover-open media-tile'; b.title = f.path;
+    const cap = el('span', 'photo-caption');
+    cap.append(el('span', null, f.name), ...(detail ? [el('span', null, detail)] : []));
+    const preview = thumb(f.path, null, { folder: true, w: 640 }); preview.style.cursor = '';
+    b.append(preview, cap);
+    return b;
+  }
+  function showFrom(files, path) {
+    const entries = files.filter(f => f.media !== false);
+    const current = entries.findIndex(f => f.path === path);
+    if (current < 0) return;
+    const open = index => {
+      const f = entries[index];
+      if (f) openViewer([{ path: f.path, label: '' }], f.name || f.path.split('/').pop(), {
+        index, count: entries.length, open,
+      });
+    };
+    open(current);
+  }
+
+  // NAS folders are read one level at a time. Changing a query cancels the previous page.
+  const disk = { path: '', q: '', type: '', page: null, request: null, error: '' };
+  const diskRootName = path => ({ _inbox: 'Inbox', library: 'Library', _other: 'Set aside',
+    _no_date: 'No date', _family: 'Family', _duplicates: 'Duplicates', _trash: 'Trash' })[path] || path;
+  function openDisk(path, tab = state.tab) {
+    disk.request?.abort();
+    Object.assign(disk, { path, q: '', type: '', page: null, request: null, error: '' });
+    if (tab === 'inbox') state.sort.inboxMode = 'browse';
+    navigate(tab);
+  }
+  async function loadDisk(draw, append = false, fresh = false) {
+    const previous = disk.page;
+    disk.request?.abort();
+    const request = new AbortController();
+    disk.request = request;
+    disk.error = '';
+    try {
+      const page = await api('/browse?' + qs({ path: disk.path, q: disk.q, type: disk.type, offset: append ? previous.files.length : 0, limit: 120, refresh: fresh ? '1' : '' }), { signal: request.signal });
+      if (request.signal.aborted) return;
+      if (append) page.files = previous.files.concat(page.files);
+      disk.page = page;
+    } catch (e) {
+      if (request.signal.aborted) return;
+      disk.error = e.message;
+    } finally {
+      if (disk.request === request) disk.request = null;
+    }
+    draw();
+  }
+  function viewDisk(inbox = false) {
+    fit(true);
+    const base = inbox ? '_inbox' : '';
+    if (inbox && disk.path !== base && !disk.path.startsWith(base + '/')) {
+      disk.request?.abort();
+      Object.assign(disk, { path: base, q: '', type: '', page: null, request: null, error: '' });
+    }
+    const path = disk.path, trail = path.split('/').filter(Boolean);
+    const crumbs = el('nav', 'crumbs directory-crumbs');
+    crumbs.setAttribute('aria-label', 'Media folders');
+    if (!inbox) crumbs.append(actionButton('Media', () => openDisk('')));
+    trail.forEach((p, index) => {
+      if (crumbs.childElementCount) crumbs.append(el('span', 'muted', '/'));
+      const b = actionButton(index === 0 ? diskRootName(p) : p, () => openDisk(trail.slice(0, index + 1).join('/')));
+      if (index === trail.length - 1) b.setAttribute('aria-current', 'page');
+      crumbs.append(b);
+    });
+    const tools = el('div', 'gallery-controls'), content = el('div', 'browse-content');
+    const info = el('span', 'muted mono'), type = el('span');
+    const draw = (keepScroll = false) => {
+      if (!content.isConnected) return;
+      const top = keepScroll ? content.scrollTop : 0;
+      content.replaceChildren();
+      if (disk.error) {
+        content.append(el('p', 'note bad', 'Could not read this folder. ' + disk.error), actionButton('Retry', reload));
+        if (!disk.page) return;
+      }
+      if (!disk.page) { content.append(loading('Reading media')); return; }
+      const page = disk.page, grid = getView('folders') === 'grid';
+      info.textContent = `${n0(page.folders.length)} folders · ${n0(page.total)} files`;
+      type.replaceChildren(UI.select({ label: 'File type', value: disk.type,
+        options: [['', 'All file types'], ...page.types.map(t => [t, t.toUpperCase()])],
+        onchange: v => { disk.type = v; reload(); },
+      }).el);
+      if (page.folders.length) {
+        const directories = el('div', page.total || !grid ? 'directory-list' : 'media-grid');
+        for (const f of page.folders) {
+          const open = () => openDisk(f.path);
+          const row = { ...f, name: !path ? diskRootName(f.name) : f.name };
+          if (grid && !page.total) directories.append(coverButton(row, open));
+          else {
+            const b = actionButton(row.name, open);
+            b.insertAdjacentHTML('afterbegin', icon('folder')); directories.append(b);
+          }
+        }
+        content.append(directories);
+      }
+      const photos = el('div', grid ? 'media-grid' : 'media-table');
+      if (!grid && page.files.length) photos.append(fileHeader(false, 'Modified'));
+      for (const f of page.files) {
+        const open = f.media ? () => showFrom(page.files, f.path) : () => notice(`${f.name} · ${fmtGiB(f.size)} · modified ${fmtDate(f.modified)}`, 'File information');
+        photos.append(photoEntry(f, grid ? 'grid' : 'table', open));
+      }
+      content.append(photos);
+      if (!page.files.length && !page.folders.length) content.append(el('div', 'empty', disk.q || disk.type ? 'No files match these filters.' : 'This folder is empty.'));
+      if (page.files.length < page.total) {
+        const more = actionButton(`Load more · ${n0(page.total - page.files.length)} remaining`, () => {
+          if (disk.request) return;
+          more.disabled = true;
+          loadDisk(() => draw(true), true);
+        });
+        more.classList.add('more-files'); content.append(more);
+      }
+      content.scrollTop = top;
+    };
+    const reload = (fresh = false) => {
+      disk.page = null; info.textContent = '';
+      loadDisk(draw, false, fresh === true); draw();
+    };
+    const search = searchBox(disk.q, q => { disk.q = q; reload(); });
+    tools.append(search, type, spacer(), info, actionButton('Refresh', () => reload(true)), viewSwitch(getView('folders'), v => { setView('folders', v); render(); }));
+    main.append(crumbs, tools, content);
+    draw();
+    if (!disk.page && !disk.error) loadDisk(draw);
+  }
+
+  const uploadBox = $('#upload-progress'), uploadPicker = $('#upload-picker'), uploadButton = $('#upload-button');
+  let uploading = false;
+  uploadButton.onclick = () => uploadPicker.click();
+  uploadPicker.onchange = () => {
+    if (!uploading && uploadPicker.files.length) uploadFiles([...uploadPicker.files]);
+    uploadPicker.value = '';
+  };
+  async function uploadFiles(files) {
+    uploading = true;
+    uploadButton.disabled = true;
+    render();
+    uploadBox.hidden = false;
+    const batch = Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2, '0')).join('');
+    const status = el('p', 'mono'), progress = el('progress'), errors = el('ul'), controller = new AbortController();
+    let complete = 0;
+    const names = new Set();
+    progress.max = files.reduce((bytes, file) => bytes + file.size, 0) || 1;
+    progress.value = 0;
+    progress.setAttribute('aria-label', 'Upload progress');
+    const stop = actionButton('Cancel upload', () => { stop.disabled = true; controller.abort(); });
+    uploadBox.replaceChildren(status, progress, stop, errors);
+    for (const [i, file] of files.entries()) {
+      let offset = 0;
+      const params = { batch, name: file.name, size: file.size };
+      status.textContent = `Uploading ${i + 1} of ${files.length} · ${file.name}`;
+      try {
+        if (!file.size) throw new Error('The file is empty.');
+        const key = file.name.normalize('NFC').toLowerCase();
+        if (names.has(key)) throw new Error('A file with this name was already uploaded. Upload it in a separate batch.');
+        while (offset < file.size) {
+          const chunk = file.slice(offset, offset + 8 * 1024 * 1024);
+          const response = await fetch('/api/upload?' + qs({ ...params, offset }), {
+            method: 'PUT', body: chunk, signal: controller.signal, headers: { 'Content-Type': 'application/octet-stream' },
+          });
+          const doc = await response.json().catch(() => ({}));
+          if (!response.ok || doc.received !== offset + chunk.size) throw new Error(doc.error || `Upload failed (HTTP ${response.status}).`);
+          offset = doc.received; progress.value += chunk.size;
+        }
+        names.add(key);
+        complete++;
+      } catch (e) {
+        if (offset || controller.signal.aborted || e instanceof TypeError) await fetch('/api/upload?' + qs(params), { method: 'DELETE' }).catch(() => {});
+        if (controller.signal.aborted) break;
+        errors.append(el('li', null, file.name + ' · ' + e.message));
+      }
+    }
+    uploadButton.disabled = false;
+    uploading = false;
+    stop.remove(); progress.remove();
+    status.textContent = `${complete} of ${files.length} uploaded to the inbox.`;
+    if (complete) {
+      const see = actionButton('Open uploaded files', () => {
+        uploadBox.hidden = true;
+        openDisk(`_inbox/loose/Upload ${batch}`, 'inbox');
+      });
+      uploadBox.append(see);
+      disk.page = null;
+    }
+    uploadBox.append(actionButton('Dismiss', () => { uploadBox.hidden = true; }));
+    render();
   }
 
   // ---- Inbox ---------------------------------------------------------------------------------------
   let sortUI = null, sortIndex = new Map();
   function viewInbox() {
-    const s = state.sort, st = state.status;
-    main.append(headPanel({
-      title: 'Inbox', text: 'Photos anywhere in _inbox (a loose pile, or a phone or camera folder copied in as it is) are dated one by one; each folder in _inbox/events moves whole. Screenshots and saved pictures are not photos you took: they are offered for _other, which Immich does not show. Photos taken away from where you usually are, are offered as one event per trip, named for the place; a busy day at home is grouped so you can name it. Moments shows those first-hand, and groups the rest by when they were taken. Scan inbox + library asks the same of photos already filed. Scanning first unpacks any zip file there, beside the zip, and moves the zip to _trash once every file in it is checked. Nothing else moves until you apply.',
-      last: () => lastScan('sort'), label: s.plan ? 'Scan again' : 'Scan inbox', action: () => startPlan('sort', s, x => { x.plan = null; x.rows = []; }),
-      second: { label: 'Scan inbox + library', title: 'Also look at photos already filed by month, and at _no_date: screenshots and saved pictures out to _other, each trip gathered into its event. The first time reads every file and takes a while.', action: () => startPlan('sort', s, x => { x.plan = null; x.rows = []; }, { library: true }) },
-      stats: st && [[st.inbox.loose, 'loose · waiting', 'Photos in _inbox/loose, not sorted yet'], [st.inbox.events, 'in events · waiting', 'Photos in _inbox/events folders, not placed yet'],
-                    [st.inbox.no_date, 'no date · set aside', 'Put aside in _no_date by an earlier run because no date is stored inside them. Click to look at them and give them a date.', 'nodate'],
-                    [st.inbox.duplicates, 'duplicates · set aside', 'Put aside in _duplicates by an earlier run'],
-                    [st.inbox.trash, 'in _trash', 'Moved to _trash by an earlier run, or a zip that was unpacked. Look through it and empty it yourself.']] }));
-    const done = doneBanner(s); if (done) { done.style.marginTop = '12px'; main.append(done); }
-    if (!s.plan) { const r = restoring('sort', s); if (r) main.append(r); else if (!busy() && !done) main.append(el('div', 'empty', 'Scan the inbox to see exactly what would move.')); return; }
+    const s = state.sort;
+    const scan = (library = false) => startPlan('sort', s, x => {
+      x.inboxMode = 'review'; x.plan = null; x.rows = [];
+    }, { library });
+    const inboxScan = actionButton(s.plan ? 'Scan again' : 'Scan inbox', () => scan());
+    const libraryScan = actionButton('Scan inbox + library', () => scan(true));
+    inboxScan.disabled = libraryScan.disabled = busy() || uploading;
+    main.append(titleRow('Inbox', libraryScan, inboxScan));
+    const review = s.inboxMode !== 'browse' && (s.plan || busy() || state.loading.sort || s.loadError || s.done);
+    if (s.plan) {
+      main.append(segmented([['review', 'Review scan'], ['browse', 'Browse files']], review ? 'review' : 'browse', mode => {
+        s.inboxMode = mode; render();
+      }, 'Inbox'));
+    }
+    const done = doneBanner(s); if (done) main.append(done);
+    if (!s.plan || !review) {
+      const pending = restoring('sort', s);
+      if (pending && review) main.append(pending);
+      else if (state.job?.kind !== 'plan-sort') viewDisk(true);
+      return;
+    }
     fit(true);
-    const p = s.plan, panel = el('div', 'panel table-panel picking');
+    const p = s.plan, panel = el('div', 'panel table-panel picking gallery-panel');
     const tools = el('div', 'toolbar'), chips = el('div', 'chips');
     const types = Object.entries(p.types || {}).sort((a, b) => b[1] - a[1]).map(([t, n]) => [t, t.toUpperCase(), n]);
     tools.append(chips, ...(types.length > 1 ? [UI.multi({ label: 'File type', options: types, values: s.filter.types, onchange: async v => { s.filter.types = v; await reloadRows(); } }).el] : []),
       spacer(), searchBox(s.filter.q, async v => { s.filter.q = v; await reloadRows(); }));
     const moments = s.view === 'moments' && p.stats.moments;
+    const grid = getView('inbox') === 'grid';
     if (p.stats.moments) {
-      const views = segmented([['files', 'Files', 'Every move, one row each'],
+      const views = segmented([['files', 'Photos', 'Review individual files'],
         ['moments', `Moments · ${p.stats.moments.toLocaleString()}`, 'Loose photos grouped by when they were taken: decide for a whole outing or trip day at once']], moments ? 'moments' : 'files',
         async v => { if (v === s.view) return; s.view = v; if (v === 'moments') await fetchMoments(false); render(); });
       if (moments) { tools.replaceChildren(views, ...(p.suggested ? [chip('Trips and busy days', p.suggested, !!s.onlyEvents, async () => { s.onlyEvents = !s.onlyEvents; await fetchMoments(false); render(); }, 'Show only the trips and busy days found, each offered as one event')] : []),
-        spacer(), el('span', 'muted', 'Make an event or send to the family folder per moment; Same as before repeats your last choice on the next one.')); }
+        spacer()); }
       else tools.prepend(views);
     }
-    const notes = [...(p.notes || []), ...(p.stats.left ? [`${p.stats.left} other files stay where they are (not photos or videos).`] : [])];
-    const head = el('div', 'tr th'), headBox = el('input', 'tick'); headBox.type = 'checkbox'; headBox.title = 'Tick or untick everything shown';
+    const notes = [...(p.notes || []), ...(p.stats.left ? [`${p.stats.left} other files stay in place.`] : [])];
+    const head = el('div', 'tr th pics'), headBox = el('input', 'tick'); headBox.type = 'checkbox';
+    headBox.setAttribute('aria-label', 'Select all matching files');
     headBox.onchange = () => bulk(headBox.checked);
-    ['', 'Action', 'From', 'To', 'Why'].forEach(t => head.append(el('span', null, t))); head.prepend(headBox); head.classList.add('pics');
-    const body = el('div', 'tbody'); nearEnd(body, moments ? moreMoments : loadMore);
-    panel.append(tools, ...notes.map(n => el('div', 'note', n)), el('div', 'table').appendChild(moments ? body : head).parentNode);
-    if (!moments) panel.lastChild.append(body);
-    else if (!s.moments.length) body.append(el('div', 'empty', 'No dated loose photos to group.'));
+    ['', 'Action', 'From', 'To', 'Reason'].forEach(t => head.append(el('span', null, t))); head.prepend(headBox);
+    const body = el('div', 'tbody' + (!moments && grid ? ' media-grid' : ''));
+    nearEnd(body, moments ? moreMoments : loadMore);
+    if (!moments) {
+      if (grid) {
+        const all = el('label', 'chk mono'); all.append(headBox, el('span', null, 'Select all'));
+        tools.append(all);
+      }
+      tools.append(viewSwitch(getView('inbox'), v => { setView('inbox', v); render(); }));
+    }
+    const table = el('div', 'table');
+    if (!moments && !grid) table.append(head);
+    table.append(body);
+    const more = actionButton('Load more', () => moments ? moreMoments() : loadMore());
+    more.classList.add('more-files');
+    table.append(more);
+    panel.append(tools);
+    if (notes.length) {
+      const details = el('details'); details.append(el('summary', 'muted', 'Scan details'), ...notes.map(n => el('div', 'note', n)));
+      panel.append(details);
+    }
+    panel.append(table);
+    if (moments && !s.moments.length) body.append(el('div', 'empty', 'No dated loose photos to group.'));
     main.append(panel);
     const bar = el('div', 'bar'), info = el('span', 'grow'), apply = el('button', 'btn primary');
     const send = el('button', 'btn quiet', 'Send to a folder…'); send.type = 'button'; send.title = 'Send what is shown and ticked to a folder of your own, in place of where the sorter chose';
@@ -986,12 +1307,12 @@
     const only = (extra = {}) => moments ? (extra.trash ? { n: s.plan.selected, ...extra } : null) : { n: s.shown, filter: s.filter, ...extra };
     bin.onclick = () => confirmApply(s.plan, only({ trash: true }));
     apply.onclick = () => confirmApply(s.plan, only()); bar.append(info, clear, send, bin, apply); main.append(bar);
-    sortUI = { chips, body, headBox, info, apply, tools, send, bin, clear, moments: !!moments, cards: new Map() };
-    sortIndex = new Map(); if (moments) s.moments.forEach(addMoment); else s.rows.forEach(addRow); paintSort();
+    sortUI = { chips, body, headBox, info, apply, tools, send, bin, clear, moments: !!moments, cards: new Map(), grid, more };
+    sortIndex = new Map(); if (moments) s.moments.forEach(addMoment); else { s.rows.forEach(addRow); if (!s.rows.length) body.append(el('div', 'empty', 'No files match these filters.')); } paintSort();
   }
   function addRow(m) {
     const body = sortUI.body, key = m.group || 'm' + m.id;
-    const row = el('div', 'tr pics' + (m.selected ? '' : ' off')), box = el('input', 'tick'); box.type = 'checkbox'; box.checked = m.selected;
+    const row = el('div', 'tr pics' + (sortUI.grid ? ' media-card' : '') + (m.selected ? '' : ' off')), box = el('input', 'tick'); box.type = 'checkbox'; box.checked = m.selected;
     box.setAttribute('aria-label', 'Include this move'); box.title = 'Shift-click to tick everything from the last row you ticked to this one';
     let shift = false; box.addEventListener('click', e => { shift = e.shiftKey; });
     box.onchange = () => { const s = state.sort, at = s.rows.indexOf(m), from = s.rows.indexOf(s.anchor);
@@ -1001,11 +1322,18 @@
     if (m.also) to.append(el('div', 'also', '+ copy in ' + m.also));
     const kept = m.kind === 'duplicate' ? m.why.replace(/^copy of /, '') : '';
     const look = kept ? () => openViewer([{ path: m.src, label: 'This copy (to be filed away)' }, { path: kept, label: 'The copy that stays' }], 'Is it the same photo?')
-                      : () => openViewer([{ path: m.src, label: '' }], m.src.split('/').pop());
+                      : () => showFrom(state.sort.rows.map(row => ({ path: row.src, media: MEDIA_EXT.test(row.src) })), m.src);
     const asFolder = m.kind === 'event';
     const from = el('span', 'path', m.src);
     if (asFolder) { const peek = el('button', 'btn small quiet', 'Look inside'); peek.type = 'button'; peek.style.marginTop = '8px'; peek.onclick = () => openEvent(m.src, m.why); from.append(el('div'), peek); }
-    row.append(box, thumb(m.src, asFolder ? () => openEvent(m.src, m.why) : look, { folder: asFolder }), el('span', 'tag', KIND_LABEL[m.kind] || m.kind), from, to, el('span', 'why', m.why));
+    row.append(box, photoButton(m.src, asFolder ? () => openEvent(m.src, m.why) : look, { folder: asFolder, w: sortUI.grid ? 640 : 240 }), el('span', 'tag', KIND_LABEL[m.kind] || m.kind), from, to, el('span', 'why', m.why));
+    row.title = m.src + ' → ' + m.dst;
+    if (sortUI.grid) {
+      if (key.startsWith('pair:') || VIDEO_EXT.test(m.src)) row.append(el('span', 'media-badge', key.startsWith('pair:') ? 'LIVE' : 'VIDEO'));
+      if (asFolder || m.kind === 'sidecar') {
+        const cap = el('span', 'photo-caption'); cap.append(el('span', null, m.src.split('/').pop())); row.append(cap);
+      }
+    }
     if (!sortIndex.has(key)) sortIndex.set(key, []);
     sortIndex.get(key).push({ m, row, box }); body.append(row);
   }
@@ -1065,7 +1393,7 @@
   }
   async function moreMoments() {
     const s = state.sort; if (s.loading || s.moments.length >= s.mtotal) return;
-    s.loading = true; try { (await fetchMoments(true)).forEach(c => addMoment(c)); } finally { s.loading = false; }
+    s.loading = true; try { (await fetchMoments(true)).forEach(c => addMoment(c)); paintSort(); } catch (e) { fail(e); } finally { s.loading = false; }
   }
   async function redrawMoments(ids) {               // only the cards that changed, in place: nothing else moves
     const s = state.sort; await refreshPlan(s);
@@ -1100,6 +1428,7 @@
   const setRow = (r, on) => { r.m.selected = on; r.box.checked = on; r.row.classList.toggle('off', !on); };
   function paintSort() {
     const s = state.sort, p = s.plan, u = sortUI, f = s.filter; if (!u) return;
+    u.more.hidden = u.moments ? s.moments.length >= s.mtotal : s.rows.length >= s.total;
     const none = { kind: '', pair: false, video: false };
     const defs = [{ label: 'All', n: p.moves, on: !f.kind && !f.pair && !f.video, set: none }]
       .concat(Object.entries(p.stats.kinds).filter(([k]) => k !== 'stay').sort((a, b) => b[1] - a[1]).map(([k, n]) => ({ label: KIND_LABEL[k] || k, n, on: f.kind === k && !f.pair && !f.video, set: { ...none, kind: k } })));
@@ -1120,11 +1449,11 @@
   }
   async function reloadRows() {
     const s = state.sort; await fetchRows(false);
-    sortIndex = new Map(); sortUI.body.replaceChildren(); sortUI.body.scrollTop = 0; s.rows.forEach(addRow); paintSort();
+    sortIndex = new Map(); sortUI.body.replaceChildren(); sortUI.body.scrollTop = 0; s.rows.forEach(addRow); if (!s.rows.length) sortUI.body.append(el('div', 'empty', 'No files match these filters.')); paintSort();
   }
   async function loadMore() {
     const s = state.sort; if (s.loading || s.rows.length >= s.total) return;
-    s.loading = true; try { (await fetchRows(true)).forEach(addRow); } finally { s.loading = false; }
+    s.loading = true; try { (await fetchRows(true)).forEach(addRow); paintSort(); } catch (e) { fail(e); } finally { s.loading = false; }
   }
   // Ticking changes only the rows you touched; the page is not redrawn, so nothing flashes.
   // While a change is being saved the count and the apply button say so, never the old number.
@@ -1305,39 +1634,49 @@
   // ---- Events: what is already filed --------------------------------------------------------------
   const sameErr = e => /not a folder/.test(e.message);
   async function loadFiled() {
+    state.filed.listLoading = true;
     try { state.filed.list = await api('/filed'); } catch (e) { state.filed.list = { events: [], other: [] }; fail(e); }
+    state.filed.listLoading = false;
     if (state.tab === 'filed') render();
   }
   async function loadFolder(append) {
-    const F = state.filed;
+    const F = state.filed, path = F.open, group = F.group, q = F.search || '', type = F.type || '';
+    const key = qs({ path, group, q, type, offset: append ? F.page.files.length : 0, limit: 160 });
+    if (F.request?.key === key) return;
+    const request = { key };
+    F.request = request;
+    const stillOpen = () => F.request === request && F.open === path && F.group === group && (F.search || '') === q && (F.type || '') === type;
     try {
-      const page = await api('/filed/files?' + qs({ path: F.open, group: F.group, offset: append ? F.page.files.length : 0, limit: 400 }));
-      if (append) page.files = F.page.files.concat(page.files);
+      const page = await api('/filed/files?' + key);
+      if (!stillOpen()) return;
+      if (append && F.page) page.files = F.page.files.concat(page.files);
       F.page = page;
-    } catch (e) { if (F.group && !append) { F.group = ''; return loadFolder(); } F.open = ''; F.page = null; if (!sameErr(e)) fail(e); }   // an emptied folder is gone: back to the list
+    } catch (e) {
+      if (!stillOpen()) return;
+      F.open = ''; F.page = null;
+      if (!sameErr(e)) fail(e);
+    } finally {
+      if (F.request === request) F.request = null;
+    }
     if (state.tab === 'filed') render();
   }
-  const openFiled = path => { Object.assign(state.filed, { open: path, page: null, group: '', done: null, failed: [] }); state.filed.checked.clear(); render(); };
+  const openFiled = path => { Object.assign(state.filed, { open: path, page: null, group: '', search: '', type: '', done: null, failed: [] }); state.filed.checked.clear(); render(); };
   const dayLabel = g => g === 'none' ? 'No date' : g.length === 4 ? g : new Date(g + 'T12:00').toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
   function viewFiled() {
     const F = state.filed;
     if (F.open) return viewFolder();
-    if (F.list === null) { const p = el('section', 'panel compact'); p.append(el('h2', null, 'Events'), el('p', 'muted', 'Counting what is filed…')); main.append(p); loadFiled(); return; }
-    const { events, other } = F.list, sum = l => l.reduce((n, e) => n + e.photos, 0);
-    main.append(headPanel({
-      title: 'Events', text: 'Every event folder in the library, and what was set aside in _other. Open one to look through it, then move the photos that belong in another event, in an event of their own, loose in their month, or out of the library.',
-      label: 'Reload', action: () => { F.list = null; render(); },
-      stats: [[events.length, 'events'], [sum(events), 'photos in events'], ...other.map(o => [o.photos, `in _other/${o.folder}`, 'Set aside: Immich does not show these'])] }));
-    const done = doneBanner(F); if (done) { done.style.marginTop = '12px'; main.append(done); }
-    const panel = el('div', 'panel'); panel.style.marginTop = '12px';
+    main.append(titleRow('Events', actionButton('Refresh', () => { F.list = null; render(); })));
+    if (F.list === null) {
+      main.append(loading('Reading event folders'));
+      if (!F.listLoading) loadFiled();
+      return;
+    }
+    const { events, other } = F.list;
+    const done = doneBanner(F); if (done) main.append(done);
+    const panel = el('div', 'panel gallery-panel');
     const tools = el('div', 'toolbar'); tools.append(searchBox(F.q, v => { F.q = v; render(); }));
     const grid = el('div', 'shots'), q = F.q.toLowerCase();
-    const card = (e, title, sub) => {
-      const c = el('div', 'shot folder'); c.title = e.path; c.tabIndex = 0; c.setAttribute('role', 'button');
-      c.append(thumb(e.path, () => openFiled(e.path), { folder: true, w: 640 }), el('div', 'name', title), el('div', 'meta', sub));
-      c.onclick = () => openFiled(e.path); c.onkeydown = k => { if (k.key === 'Enter' || k.key === ' ') { k.preventDefault(); openFiled(e.path); } };
-      return c;
-    };
+    const card = (e, title, sub) => coverButton({ path: e.path, name: title }, () => openFiled(e.path), sub);
     const n = e => `${e.photos.toLocaleString()} photo${e.photos === 1 ? '' : 's'}`;
     const shownOther = other.filter(o => !q || o.path.toLowerCase().includes(q)), shownEvents = events.filter(e => !q || e.folder.toLowerCase().includes(q));
     let year = '';
@@ -1348,22 +1687,24 @@
   }
   function viewFolder() {
     const F = state.filed, back = el('button', 'btn quiet', '← All events'); back.type = 'button'; back.onclick = () => { F.open = ''; F.page = null; F.checked.clear(); render(); };
-    const head = el('section', 'panel compact'), top = el('div', 'row'), t = el('div', 'grow');
-    t.append(el('h2', null, F.open.split('/').pop()), el('p', 'muted', F.page ? `${F.page.total.toLocaleString()} photos and videos in ${F.open}. A Live Photo is one tile; its clip moves with it.` : 'Reading the folder…'));
-    top.append(t, back); head.append(top); main.append(head);
-    if (!F.page) { loadFolder(); return; }
+    main.append(titleRow(F.open.split('/').pop(), back));
+    if (!F.page) { main.append(loading('Reading event photos')); loadFolder(); return; }
     const done = doneBanner(F); if (done) { done.style.marginTop = '12px'; main.append(done); }
     if (F.failed.length) {
       const bad = el('div', 'note bad'); bad.append(el('div', null, `${F.failed.length} did not move:`), ...F.failed.slice(0, 8).map(f => el('div', 'mono', `${f.src.split('/').pop()}: ${f.note}`)));
       main.append(bad);
     }
-    const panel = el('div', 'panel'); panel.style.marginTop = '12px';
-    const bar = el('div', 'stickybar'), tools = el('div', 'toolbar'), all = el('input', 'tick'), count = el('span', 'muted'), move = el('button', 'btn primary'), days = el('div', 'chips');
-    all.type = 'checkbox'; all.title = 'Tick or untick every photo shown'; move.type = 'button';
-    const pick = g => { F.group = g; F.page = null; render(); };
-    days.append(chip('All', F.page.total, !F.group, () => pick(''), F.page.by === 'day' ? 'Every day of the event' : 'Every year'),
-      ...Object.entries(F.page.groups).map(([g, c]) => chip(dayLabel(g), c, F.group === g, () => pick(F.group === g ? '' : g), 'Show only these')));
-    tools.append(all, count, spacer(), move); bar.append(tools, days);
+    const panel = el('div', 'panel gallery-panel'), grid = getView('filed') === 'grid';
+    const bar = el('div', 'stickybar'), tools = el('div', 'toolbar'), all = el('input', 'tick'), count = el('span', 'muted'), move = el('button', 'btn primary');
+    all.type = 'checkbox'; all.setAttribute('aria-label', 'Select all loaded files'); move.type = 'button';
+    const pick = (key, value) => { F[key] = value; F.page = null; render(); };
+    const groups = UI.select({ label: 'Photo date', value: F.group, onchange: v => pick('group', v),
+      options: [['', 'All dates'], ...Object.entries(F.page.groups).map(([g, c]) => [g, dayLabel(g) + ' · ' + n0(c)])] });
+    const types = UI.select({ label: 'File type', value: F.type || '', onchange: v => pick('type', v),
+      options: [['', 'All file types'], ...F.page.types.map(t => [t, t.toUpperCase()])] });
+    const search = searchBox(F.search || '', v => pick('search', v));
+    tools.append(all, groups.el, types.el, search, spacer(), viewSwitch(getView('filed'), v => { setView('filed', v); render(); }));
+    bar.append(tools);
     const shown = F.page.files, cards = new Map(), at = new Map(shown.map((f, i) => [f.path, i]));
     let anchor = null;
     const ticked = () => [...F.checked];
@@ -1379,12 +1720,12 @@
       else (on ? F.checked.add(f.path) : F.checked.delete(f.path));
       anchor = at.get(f.path); paint();
     };
-    const body = el('div', 'shots picker');
+    const body = el('div', (grid ? 'media-grid' : 'media-table') + ' picker');
+    if (!grid && shown.length) body.append(fileHeader(true, 'Taken'));
     shown.forEach(f => {
-      const card = el('div', 'shot'), box = el('input', 'tick'); box.type = 'checkbox';
-      const when = f.taken ? new Date(f.taken.replace(' ', 'T')).toLocaleString([], { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'no date';
-      card.title = f.path;
-      card.append(box, thumb(f.path, () => openViewer([{ path: f.path, label: '' }], f.name), { w: 640 }), el('div', 'name', f.name), el('div', 'meta', when + (f.live ? ' · live' : '') + (f.video ? ' · video' : '')));
+      const box = el('input', 'tick'); box.type = 'checkbox';
+      box.setAttribute('aria-label', 'Select ' + f.name);
+      const card = photoEntry(f, grid ? 'grid' : 'table', () => showFrom(shown, f.path), box);
       box.onclick = e => mark(f, box.checked, e.shiftKey);
       card.onclick = e => { if (!e.target.closest('button, input, .thumb')) mark(f, !F.checked.has(f.path), e.shiftKey); };
       cards.set(f.path, { card, box }); body.append(card);
@@ -1393,9 +1734,13 @@
     dragSelect(body, { items: () => [...cards].map(([key, c]) => ({ el: c.card, key })), checked: F.checked, repaint: paint });
     all.onchange = () => { shown.forEach(f => (all.checked ? F.checked.add(f.path) : F.checked.delete(f.path))); paint(); };
     move.onclick = () => moveFiled(ticked(), shown.filter(f => F.checked.has(f.path)));
-    panel.append(bar, el('div', 'note', 'Click or drag a box across photos to tick them; hold Shift for a range. Pick a day to see it alone: ticks stay while you change days. Nothing moves until you choose where and confirm, and Undo in History puts it back.'), body);
-    if (shown.length < F.page.matching) { const more = el('button', 'btn quiet', `Show ${Math.min(400, F.page.matching - shown.length).toLocaleString()} more`); more.type = 'button'; more.style.marginTop = '12px'; more.onclick = () => { more.disabled = true; loadFolder(true); }; panel.append(more); }
-    main.append(panel); paint();
+    const selection = el('div', 'bar'); selection.append(count, spacer(), move);
+    panel.append(bar, body);
+    if (shown.length < F.page.matching) {
+      const more = actionButton(`Load more · ${n0(F.page.matching - shown.length)} remaining`, () => { more.disabled = true; loadFolder(true); });
+      more.classList.add('more-files'); panel.append(more);
+    }
+    main.append(panel, selection); paint();
   }
   function moveFiled(paths, seen) {
     const F = state.filed, s = paths.length === 1 ? '' : 's', inOther = F.open.startsWith('_other/');
@@ -1444,24 +1789,25 @@
 
   // ---- No date --------------------------------------------------------------------------------------
   async function loadNoDate() {
+    state.nodate.loading = true;
     try { state.nodate.files = (await api('/nodate')).files; } catch (e) { state.nodate.files = []; fail(e); }
+    state.nodate.loading = false;
     if (state.tab === 'nodate') render();
   }
   function viewNoDate() {
     const n = state.nodate;
-    if (n.files === null) { const p = el('section', 'panel compact'); p.append(el('h2', null, 'No date'), el('p', 'muted', 'Looking through _no_date…')); main.append(p); loadNoDate(); return; }
+    main.append(titleRow('No date', actionButton('Refresh', () => { n.files = null; render(); })));
+    if (n.files === null) {
+      main.append(loading('Reading undated files')); if (!n.loading) loadNoDate(); return;
+    }
     const named = n.files.filter(f => f.hint).length;
-    main.append(headPanel({
-      title: 'No date', text: 'These photos and videos have no recording date stored inside them, so the sorter set them aside in _no_date. Look at them, pick a date, and it is written into the files themselves; they then go back to the Inbox to be filed.',
-      label: 'Reload', action: () => { n.files = null; render(); },
-      stats: [[n.files.length, 'set aside'], [named, 'with a date in the name', 'The file name contains something like 20230614 or 2023-06-14; the button on the photo uses it']] }));
     const done = doneBanner(n); if (done) { done.style.marginTop = '12px'; main.append(done); }
     if (n.done && n.failed.length) {
       const bad = el('div', 'note bad'); bad.append(el('div', null, `${n.failed.length} could not be dated, so they stay here:`), ...n.failed.slice(0, 8).map(f => el('div', 'mono', `${f.src.split('/').pop()}: ${f.note}`)));
       main.append(bad);
     }
     if (!n.files.length) { main.append(el('div', 'empty', 'Nothing is set aside for lack of a date.')); return; }
-    const panel = el('div', 'panel'); panel.style.marginTop = '12px';
+    const panel = el('div', 'panel gallery-panel');
     const bar = el('div', 'stickybar'), tools = el('div', 'toolbar'), acts = el('div', 'toolbar');
     const all = el('input', 'tick'), count = el('span', 'muted'), go = el('button', 'btn primary'), byName = el('button', 'btn primary'), trash = el('button', 'btn');
     all.type = 'checkbox'; all.title = 'Tick or untick every photo shown';
@@ -1472,12 +1818,14 @@
     const looks = el('div', 'chips');
     looks.append(...[['all', 'All', n.files.length, 'Every photo set aside'], ['named', 'Date in the name', named, 'The file name holds a date'], ['unnamed', 'No date in the name', n.files.length - named, 'Nothing in the name says when']]
       .map(([v, l, c, hint]) => chip(l, c, n.filter === v, () => { n.filter = v; render(); }, hint)));
-    const view = segmented([['tiles', 'Tiles', 'Big pictures'], ['list', 'List', 'One line each']], n.view, v => { n.view = v; render(); });
-    tools.append(all, count, looks, spacer(), search, view);
+    const view = viewSwitch(n.view === 'list' ? 'table' : 'grid', v => { n.view = v === 'table' ? 'list' : 'tiles'; render(); });
+    const types = UI.select({ label: 'File type', value: n.type || '', onchange: v => { n.type = v; render(); },
+      options: [['', 'All file types'], ...[...new Set(n.files.map(f => TYPE(f.path)))].sort().map(t => [t, t])] });
+    tools.append(all, count, looks, spacer(), search, types.el, view);
     trash.type = 'button'; trash.title = 'Move the ticked photos to _trash, to look over and empty yourself. Undo is in History.';
     acts.append(date.el, time.el, go, byName, spacer(), trash);
     bar.append(tools, acts);
-    const q = n.q.toLowerCase(), shown = n.files.filter(f => (!q || f.path.toLowerCase().includes(q)) && (n.filter === 'all' || (n.filter === 'named') === !!f.hint));
+    const q = n.q.toLowerCase(), shown = n.files.filter(f => (!n.type || TYPE(f.path) === n.type) && (!q || f.path.toLowerCase().includes(q)) && (n.filter === 'all' || (n.filter === 'named') === !!f.hint));
     const cards = new Map(), at = new Map(shown.map((f, i) => [f.path, i]));
     let anchor = null;
     const ticked = () => shown.filter(f => n.checked.has(f.path));
@@ -1497,11 +1845,11 @@
       anchor = at.get(f.path); paint();
     };
     const wire = (card, box, f) => {
-      box.type = 'checkbox'; box.onclick = e => mark(f, box.checked, e.shiftKey);
+      box.type = 'checkbox'; box.setAttribute('aria-label', 'Select ' + f.name); box.onclick = e => mark(f, box.checked, e.shiftKey);
       card.onclick = e => { if (!e.target.closest('button, input, .thumb')) mark(f, !n.checked.has(f.path), e.shiftKey); };
       cards.set(f.path, { card, box });
     };
-    const look = f => () => openViewer([{ path: f.path, label: '' }], f.name);
+    const look = f => () => showFrom(shown, f.path);
     const use = f => { const h = el('button', 'chip', `Use ${f.hint}`); h.type = 'button'; h.title = 'The file name says this day; use it for this photo';
       h.onclick = () => { n.date = f.hint; date.set(f.hint); n.checked.add(f.path); paint(); }; return h; };
     let body;
@@ -1513,15 +1861,15 @@
         const row = el('div', 'nrow'), box = el('input', 'tick'), name = el('div'), folder = f.path.replace(/^_no_date\/(_inbox\/loose\/)?/, '').split('/').slice(0, -1).join('/');
         name.append(el('div', 'name', f.name)); if (folder) name.append(el('div', 'where', folder));
         row.title = f.path;
-        row.append(box, thumb(f.path, look(f), { w: 160 }), name, f.hint ? use(f) : el('span', 'num', '—'), el('span', 'num', fmtGiB(f.size)), el('span', 'num', new Date(f.modified * 1000).toLocaleDateString()));
+        row.append(box, photoButton(f.path, look(f), { w: 240 }), name, f.hint ? use(f) : el('span', 'num', '—'), el('span', 'num', fmtGiB(f.size)), el('span', 'num', new Date(f.modified * 1000).toLocaleDateString()));
         if (f.hint_time) row.querySelector('.chip').textContent = `Use ${f.hint} ${f.hint_time.slice(0, 5)}`;
         wire(row, box, f); body.append(row);
       });
     } else {
-      body = el('div', 'shots picker');
+      body = el('div', 'media-grid picker');
       shown.forEach(f => {
-        const card = el('div', 'shot'), box = el('input', 'tick');
-        card.append(box, thumb(f.path, look(f), { w: 640 }), el('div', 'name', f.name), el('div', 'meta', `${fmtGiB(f.size)} · file changed ${new Date(f.modified * 1000).toLocaleDateString()}`));
+        const box = el('input', 'tick');
+        const card = photoEntry(f, 'grid', look(f), box);
         if (f.hint) card.append(use(f));
         wire(card, box, f); body.append(card);
       });
@@ -1532,7 +1880,7 @@
     go.onclick = () => confirmDate(ticked().map(f => f.path), false);
     trash.onclick = () => confirmTrash(ticked().map(f => f.path));
     byName.onclick = () => confirmDate(ticked().filter(f => f.hint).map(f => f.path), true, ticked().filter(f => !f.hint).length, ticked().filter(f => f.hint && !f.hint_time).length);
-    panel.append(bar, el('div', 'note', 'Click or drag a box across photos to tick them (hold Shift to add; drag to the edge of the screen to keep scrolling). The date is written into each file’s metadata (taken date and created date; videos also get their media dates). The file is then moved to _inbox/loose, and the next Inbox scan files it by that date. Undo in History moves it back; the written date stays.'), body);
+    panel.append(bar, body);
     main.append(panel); paint();
   }
   function confirmTrash(paths) {
@@ -2021,65 +2369,14 @@
   }
 
   // ---- the black hole: the design's own code, calmer, behind the work --------------------------------
-  const sky = $('#sky'), reduced = matchMedia('(prefers-reduced-motion: reduce)');
-  const S = { parts: null, spin: 0 };
-  let skyDirty = true, dpr = 1, W = 1, H = 1, intro = performance.now(), lastT = 0;
-  const toRGB = hex => { const n = hex.replace('#', ''); const v = parseInt(n.length === 3 ? n.split('').map(x => x + x).join('') : n, 16); return [(v >> 16) & 255, (v >> 8) & 255, v & 255]; };
-  const rgba = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${Math.max(0, Math.min(1, a)).toFixed(3)})`;
-  function seed() { S.parts = []; for (let k = 0; k < 520; k++) { const u = Math.pow(Math.random(), .8); S.parts.push({ r: 1.08 + u * 2.5, a: Math.random() * 6.2832, b: .35 + Math.random() * .65, t: Math.random() * .9 + .3 }); } }
-  function arc(ctx, cx, cy, s, tilt, fg) { ctx.strokeStyle = rgba(fg, s[3]); ctx.lineWidth = .6 + s[4] * 1.5; ctx.beginPath(); ctx.ellipse(cx, cy, s[0], s[0] * tilt, 0, s[1], s[1] + s[2]); ctx.stroke(); }
-  function paint(T, enter) {
-    dpr = Math.min(devicePixelRatio || 1, 2);
-    const r = sky.getBoundingClientRect(); W = r.width; H = r.height;
-    const pw = Math.round(W * dpr), ph = Math.round(H * dpr);
-    if (sky.width !== pw || sky.height !== ph) { sky.width = pw; sky.height = ph; }
-    if (!S.parts) seed();
-    const ctx = sky.getContext('2d'), fg = toRGB(state.dark ? '#F4F4F5' : '#0A0A0A'), bg = state.dark ? '#08080A' : '#FFFFFF';
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
-    // The hole sits at the right edge and stays small once the intro is over, so it frames the work
-    // instead of competing with it. During the intro it grows to the home page's size and settles.
-    const cx = W * (.5 + .33 * (1 - enter)), cy = H * (.5 - .12 * (1 - enter)), dim = .55 + .45 * enter;
-    const R = Math.min(W, H) * (.09 + .05 * enter) * (1 + enter * enter * 3.5), tilt = Math.max(.04, .19 + enter * .1);
-    const stretch = 1 + enter * enter * 14, breathe = 1 + .02 * Math.sin(T * .7);
-    const hr = R * 3.4 * breathe, halo = ctx.createRadialGradient(cx, cy, R * .85, cx, cy, hr);
-    halo.addColorStop(0, rgba(fg, .1 * dim)); halo.addColorStop(.18, rgba(fg, .05 * dim)); halo.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(cx, cy, hr, 0, 6.2832); ctx.fill();
-    const lens = (1 - enter * .85) * dim * .8;
-    for (let k = 0; k < 22; k++) { const u = k / 22; ctx.strokeStyle = rgba(fg, (.085 - u * .075) * lens); ctx.lineWidth = 1 + (1 - u) * 1.4;
-      ctx.beginPath(); ctx.ellipse(cx, cy, R * (1.06 + u * .5), R * (1.42 + u * .85) * (1 + .012 * Math.sin(T * 1.2 + k)), 0, 0, 6.2832); ctx.stroke(); }
-    const front = [];
-    for (const p of S.parts) {
-      const rad = R * p.r * (1 - enter * .18), spd = .9 / Math.pow(p.r, 1.4), ang = p.a + S.spin * spd;
-      const dA = (.03 + p.t * .09) * (1 + stretch * .5) / p.r, dop = Math.cos(ang) < 0 ? 1.7 : .5;
-      const seg = [rad, ang, dA, .1 * p.b * dop * dim * (1 + enter * .5), p.t];
-      if (Math.sin(ang) > 0) front.push(seg); else arc(ctx, cx, cy, seg, tilt, fg);
-    }
-    ctx.fillStyle = bg; ctx.beginPath(); ctx.arc(cx, cy, R * .995, 0, 6.2832); ctx.fill();
-    ctx.strokeStyle = rgba(fg, (.45 + .18 * Math.sin(T * 2.1) + .1 * Math.sin(T * 5.3)) * dim); ctx.lineWidth = 1.2 + .5 * Math.sin(T * 1.7);
-    ctx.beginPath(); ctx.arc(cx, cy, R * 1.008, 0, 6.2832); ctx.stroke();
-    ctx.strokeStyle = rgba(fg, .12 * dim); ctx.lineWidth = 6 + 3 * Math.sin(T * .9); ctx.beginPath(); ctx.arc(cx, cy, R * 1.05, 0, 6.2832); ctx.stroke();
-    front.forEach(s => arc(ctx, cx, cy, s, tilt, fg));
-  }
-  function loop(now) {
-    const T = now / 1000, dt = Math.min(.05, Math.max(0, T - (lastT || T))); lastT = T;
-    const e = reduced.matches ? 0 : 1 - clamp((now - intro) / 2600);   // 1 → 0, easing out
-    const enter = e * e * (3 - 2 * e);
-    S.spin += dt * (.55 + enter * 3.4);
-    paint(T, enter);
-    if (!reduced.matches || skyDirty) requestAnimationFrame(loop);
-    skyDirty = false;
-  }
-  addEventListener('resize', () => { if (reduced.matches) { skyDirty = true; requestAnimationFrame(loop); } });
-  reduced.addEventListener('change', () => { skyDirty = true; requestAnimationFrame(loop); });
-
   // ---- go ------------------------------------------------------------------------------------------
   paintTheme();
-  requestAnimationFrame(loop);
+  main.append(loading('Connecting to Photo Jobs'));
   (async () => {
     try {
       await refresh();
       if (state.status.job && state.status.job.state === 'running') watchJob(state.status.job);
-    } catch (e) { main.append(el('div', 'panel status-bad', 'Cannot reach the photo service: ' + e.message)); return; }
+    } catch (e) { main.replaceChildren(el('div', 'panel status-bad', 'Cannot reach the photo service: ' + e.message)); return; }
     render();            // the page is usable at once; saved scans fill in as they load
     await resume();
   })();

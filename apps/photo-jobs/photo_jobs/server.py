@@ -15,7 +15,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from . import albums, browse, core, events, metadata, nodate, previews
+from . import albums, browse, core, events, media_browser, metadata, nodate, previews
 from .immich import Immich, ImmichError
 from .jobs import Busy, Jobs, Missing
 
@@ -98,6 +98,7 @@ def matching_items(plan, status='', live=False, text=''):
 class App:
     def __init__(self, cfg, token='', immich=None):
         self.cfg, self.token, self.immich = cfg, token, immich
+        self.directories = media_browser.DirectoryCache()
         self.jobs = Jobs(cfg, immich)
         self.started = time.time()
         self.dup_view = self.dup_mates = None
@@ -169,6 +170,10 @@ class App:
             return 200, events.inspect(cfg, one('path'), one('month'), max(0, int(one('offset') or 0)), min(int(one('limit') or 100), 200))
         if method == 'GET' and path == '/api/folders':
             return 200, {'folders': core.subfolders(cfg, one('path'))}
+        if method == 'GET' and path == '/api/browse':
+            return 200, self.directories.read(cfg, one('path'), max(0, int(one('offset') or 0)),
+                                              max(1, min(200, int(one('limit') or 120))), one('q'), one('type'),
+                                              fresh=one('refresh') == '1')
         if method == 'GET' and path == '/api/find':
             found = metadata.find(cfg, one('q'), one('folder'), one('kind'), max(0, int(one('offset') or 0)), min(int(one('limit') or 60), metadata.MAX_FILES))
             return 200, {**found, 'folders': metadata.top_folders(cfg)}
@@ -197,7 +202,8 @@ class App:
         if method == 'GET' and path == '/api/filed':
             return 200, browse.folders(cfg)
         if method == 'GET' and path == '/api/filed/files':
-            return 200, browse.files(cfg, one('path'), one('group'), max(0, int(one('offset') or 0)), min(int(one('limit') or 200), 2000))
+            return 200, browse.files(cfg, one('path'), one('group'), max(0, int(one('offset') or 0)),
+                                     max(1, min(int(one('limit') or 200), 2000)), one('q'), one('type'))
         if method == 'POST' and path == '/api/filed/move':
             paths, to = body.get('paths', []), body.get('to')
             if not isinstance(paths, list) or len(paths) > 5000 or not isinstance(to, dict):
@@ -445,6 +451,7 @@ def handler(app):
         def binary(self, path, query):
             rel = query.get('path', [''])[0]
             try:
+                media_browser.media_path(app.cfg, rel)
                 if not (path == '/api/preview' and os.path.isdir(app.cfg.abs(rel))):   # a preview may be of a folder
                     app.media(rel)
                 if path == '/api/preview':
@@ -458,11 +465,37 @@ def handler(app):
             except ValueError as e:
                 return self.send(400, {'error': str(e)})
 
+        def upload(self, method, query):
+            def one(key):
+                return query.get(key, [''])[0]
+            try:
+                if method == 'DELETE':
+                    media_browser.cancel_upload(app.cfg, one('batch'), one('name'))
+                    return self.send(200, {'cancelled': True})
+                length = int(self.headers.get('Content-Length') or 0)
+                if not 0 < length <= media_browser.CHUNK_SIZE:
+                    return self.send(413, {'error': 'invalid upload chunk length'})
+                self.connection.settimeout(60)
+                chunk = self.rfile.read(length)
+                if len(chunk) != length:
+                    return self.send(400, {'error': 'upload chunk was interrupted'})
+                doc = media_browser.upload_chunk(app.cfg, one('batch'), one('name'),
+                                                 int(one('offset')), int(one('size')), chunk)
+                return self.send(201 if 'path' in doc else 200, doc)
+            except FileExistsError as e:
+                return self.send(409, {'error': str(e)})
+            except ValueError as e:
+                return self.send(400, {'error': str(e)})
+            except OSError as e:
+                return self.send(503, {'error': f'could not write to the inbox: {e.strerror or e}'})
+
         def dispatch(self, method):
             url = urlparse(self.path)
             if url.path.startswith('/api/'):
                 if app.token and not hmac.compare_digest(self.headers.get('X-Autolab-Photos-Token', ''), app.token):
                     return self.send(401, {'error': 'unauthorised'})
+                if url.path == '/api/upload' and method in ('PUT', 'DELETE'):
+                    return self.upload(method, parse_qs(url.query))
                 if method == 'GET' and url.path in ('/api/preview', '/api/file'):
                     return self.binary(url.path, parse_qs(url.query))
                 body = {}
@@ -480,7 +513,7 @@ def handler(app):
                     status, doc = 404, {'error': 'not found'}
                 except Busy as e:
                     status, doc = 409, {'error': f'a {e} job is already running'}
-                except (ValueError, KeyError) as e:
+                except (ValueError, KeyError, NotADirectoryError) as e:
                     status, doc = 400, {'error': str(e)}
                 except ImmichError as e:
                     status, doc = 502, {'error': str(e)}
@@ -498,6 +531,7 @@ def handler(app):
         def do_POST(self): self.dispatch('POST')
         def do_PATCH(self): self.dispatch('PATCH')
         def do_PUT(self): self.dispatch('PUT')
+        def do_DELETE(self): self.dispatch('DELETE')
     return H
 
 
