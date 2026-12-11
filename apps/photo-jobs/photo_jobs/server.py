@@ -48,6 +48,7 @@ def matching(plan, cfg, kind='', pair=False, text='', dup=None, video=False, typ
     text, types = text.lower(), {t.lower() for t in types if t}
     off_groups, off_kinds = set(plan.get('excluded', [])), set(plan.get('excluded_kinds', []))
     return [m for m in moves if (not kind or m['kind'] == kind)
+            and (m['kind'] != 'stay' or moment)            # a photo that stays is only listed with its moment
             and (not types or core.file_type(m['src']) in types)
             and (not pair or (m.get('group') or '').startswith('pair:'))
             and (not video or is_video_move(m))
@@ -202,7 +203,7 @@ class App:
         if method == 'GET' and path == '/api/plans':
             return 200, {'plans': j.plans()}
         if method == 'POST' and path == '/api/plans':
-            return 202, {'job': j.start_plan(body.get('kind', ''), full=bool(body.get('full')))}
+            return 202, {'job': j.start_plan(body.get('kind', ''), full=bool(body.get('full')), library=bool(body.get('library')))}
         m = re.fullmatch(r'/api/plans/([\w-]+)', path)
         if m and method == 'GET':
             plan = j.plan(m.group(1))
@@ -220,6 +221,7 @@ class App:
                 out['notes'] = plan['notes']
                 out['left'] = plan['left'][:200]
                 out['videos'] = sum(1 for x in plan['moves'] if is_video_move(x))
+                out['suggested'] = len({x['moment'] for x in plan['moves'] if x.get('moment') in (plan.get('suggestions') or {})})
                 out['types'] = dict(collections.Counter(t for x in plan['moves'] if x['kind'] != 'event' and (t := core.file_type(x['src']))))
             else:
                 out['notes'] = plan['notes']
@@ -242,6 +244,8 @@ class App:
             if plan['kind'] != 'sort':
                 return 404, {'error': 'only Inbox plans have moments'}
             cards = core.moment_cards(plan, cfg.library)
+            if query.get('suggested', [''])[0]:   # only the trips and busy days
+                cards = [c for c in cards if c['suggest']]
             if query.get('id'):            # one card, to redraw it after a choice
                 cards = [c for c in cards if c['id'] == query['id'][0]]
             off, lim = max(0, int(query.get('offset', ['0'])[0] or 0)), min(int(query.get('limit', ['30'])[0] or 30), 100)
@@ -285,6 +289,12 @@ class App:
                 want = set(body['moments'])
                 for key in {group_key(x) for x in plan['moves'] if x.get('moment') in want}:
                     (excluded.discard if body.get('selected') else excluded.add)(key)
+            if 'event' in body:    # a trip or a busy day: make it an event with this name, or file it loose again
+                if plan['kind'] != 'sort':
+                    return 400, {'error': 'only Inbox plans have events'}
+                folder = core.set_event(cfg, plan, body['event'].get('moment', ''), None if body['event'].get('loose') else body['event'].get('name', ''))
+                j.save_plan(plan)
+                return 200, {'ok': True, 'folder': folder}
             if 'filter' in body:   # everything that passes the filter, not only what the page has loaded
                 f = body['filter']
                 if 'folder' in body:   # what is shown and ticked goes to a folder of the user's own, or back

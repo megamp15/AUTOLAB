@@ -20,6 +20,16 @@ Where things are put decides what happens to them; names do not matter:
   library/YYYY/<folder>  a folder directly in a year folder (not a month) is an event too
 A Live Photo's still and clip (see pairs.py) are dated, named and filed as one.
 
+What a file is decides too (suggest.py). A screenshot, a graphic or a screen recording is not a
+photo: it is offered for _other/screenshots/YYYY/, and a picture no camera made and with no place
+(received, downloaded) for _other/saved/YYYY/. Immich scans only the library, so _other is out of
+its sight. Photos taken on a run of days far from the usual places are a trip: they are offered
+as one event, library/YYYY/MM/YYYY_MM_Place, or the event folder that already holds part of it.
+A busy day at home is only grouped (one moment), and becomes an event when it is given a name.
+A scan of the library as well (plan_sort(library=True)) asks the same of photos already filed
+loose in a month folder and of _no_date; event folders are left as they are. Every such move
+keeps the plain choice beside it (`plain`): filed by month, or left where it is ('stay').
+
 A loose photo with no date inside it is dated, in this order, by the Google Takeout .json beside
 it (photoTakenTime) or by a date in its own name (IMG_20190603_123456, Screenshot 2022-11-03 at
 9.41.02). Applying writes that date into the file, so Immich shows it too. A Takeout .json moves
@@ -51,6 +61,7 @@ import time
 
 from . import immich as immich_api
 from . import pairs as live_photos
+from . import suggest
 
 MEDIA = {'.jpg', '.jpeg', '.heic', '.heif', '.png', '.gif', '.webp', '.tif', '.tiff', '.dng',
          '.raw', '.cr2', '.cr3', '.nef', '.arw', '.orf', '.rw2', '.mov', '.mp4', '.m4v',
@@ -127,6 +138,85 @@ def recording_times(paths, progress=_noop):
 def recording_months(paths, progress=_noop):
     """{path: 'YYYY-MM'} for the files ExifTool can date."""
     return {p: t[:7] for p, t in recording_times(paths, progress).items()}
+
+
+FACT_TAGS = [*DATE_TAGS, 'GPSLatitude#', 'GPSLongitude#', 'Make', 'Model', 'ImageWidth', 'ImageHeight', 'UserComment']
+
+
+class FactCache:
+    """What ExifTool said about a file, remembered in <state>/facts.db by (name, size, modified
+    time): a file that is moved keeps all three, so filing a photo does not mean reading it again.
+    Two files with the same name, size and time to the nanosecond are the same photo."""
+
+    def __init__(self, cfg):
+        try:
+            self.db = sqlite3.connect(os.path.join(cfg.state, 'facts.db'), timeout=30)
+            self.db.execute('PRAGMA journal_mode=WAL')
+            self.db.execute('CREATE TABLE IF NOT EXISTS facts (name TEXT, size INT, mtime INT, facts TEXT, PRIMARY KEY (name, size, mtime))')
+        except sqlite3.Error:
+            self.db = None    # no cache is slower, never wrong
+
+    @staticmethod
+    def key(path):
+        st = os.stat(path)
+        return (os.path.basename(path), st.st_size, st.st_mtime_ns)
+
+    def get(self, path):
+        if not self.db:
+            return None
+        try:
+            row = self.db.execute('SELECT facts FROM facts WHERE name=? AND size=? AND mtime=?', self.key(path)).fetchone()
+        except (OSError, sqlite3.Error):
+            return None
+        return json.loads(row[0]) if row else None
+
+    def put(self, path, facts):
+        if self.db:
+            try:
+                self.db.execute('INSERT OR REPLACE INTO facts VALUES (?,?,?,?)', (*self.key(path), json.dumps(facts)))
+            except (OSError, sqlite3.Error):
+                pass
+
+    def close(self):
+        if self.db:
+            self.db.commit()
+            self.db.close()
+
+
+def read_facts(paths, progress=_noop, cache=None):
+    """{path: {'t': 'YYYY-MM-DD HH:MM:SS' or '', 'gps': [lat, lon] or None, 'cam': the camera or '',
+    'w', 'h', 'note'}} for every path: when and where a file was recorded and what made it."""
+    out, todo = {}, []
+    for p in paths:
+        hit = cache.get(p) if cache else None
+        if hit is None:
+            todo.append(p)
+        else:
+            out[p] = hit
+    for i in range(0, len(todo), 500):
+        res = subprocess.run(['exiftool', '-json', '-api', 'QuickTimeUTC', '-api', 'LargeFileSupport=1', '-d', '%Y-%m-%d %H:%M:%S',
+                              *[f'-{t}' for t in FACT_TAGS], *todo[i:i + 500]],
+                             capture_output=True, text=True).stdout
+        try:
+            rows = json.loads(res or '[]')
+        except ValueError:
+            rows = []
+        for r in rows:
+            t = next((v for tag in DATE_TAGS if re.match(r'^(19[7-9]\d|20\d\d)-(0[1-9]|1[0-2])-\d\d \d\d:\d\d:\d\d$', v := str(r.get(tag, '')))), '')
+            lat, lon = r.get('GPSLatitude'), r.get('GPSLongitude')
+            gps = [lat, lon] if all(isinstance(v, (int, float)) for v in (lat, lon)) and (abs(lat) > .01 or abs(lon) > .01) else None
+            num = lambda v: v if isinstance(v, int) else 0
+            f = {'t': t, 'gps': gps, 'cam': ' '.join(str(r[k]).strip() for k in ('Make', 'Model') if r.get(k)),
+                 'w': num(r.get('ImageWidth')), 'h': num(r.get('ImageHeight')), 'note': str(r.get('UserComment') or '')[:40]}
+            out[r['SourceFile']] = f
+            if cache:
+                cache.put(r['SourceFile'], f)
+        if cache and cache.db:
+            cache.db.commit()
+        progress(len(out), len(paths), 'reading dates, places and cameras')
+    for p in paths:
+        out.setdefault(p, {'t': '', 'gps': None, 'cam': '', 'w': 0, 'h': 0, 'note': ''})
+    return out
 
 
 PACKAGES = ('.photoslibrary', '.aplibrary', '.migratedphotolibrary')   # an app's library: its thumbnails are not photos to file
@@ -240,8 +330,11 @@ def prune_empty(cfg, remove):
 # Sorting the inbox
 # ----------------------------------------------------------------------------------------------
 class SortPlanner:
-    def __init__(self, cfg, progress=_noop, cache=None):
+    def __init__(self, cfg, progress=_noop, cache=None, library=False, facts=None):
         self.cfg, self.progress, self.cache = cfg, progress, cache
+        self.library, self.fact_cache = library, facts       # library: suggest moves for what is already filed too
+        self.facts, self.times, self.guessed, self.kinds = {}, {}, {}, {}
+        self.suggestions, self.of_day = {}, {}
         self.moves, self.notes, self.taken, self.hashes = [], [], set(), {}
         self.alias = {}   # a planned destination -> the file that will be moved there
         self.sizes = collections.defaultdict(list)   # every sorted file, by size, for duplicates
@@ -308,21 +401,70 @@ class SortPlanner:
         self.move(p, dest, f'copy of {self.cfg.rel(dup)}', 'duplicate', group)
         return dest
 
+    # -- what each file is, and which belong together
+    def filed(self):
+        """Every photo and video already in the library's year folders."""
+        cfg = self.cfg
+        years = [os.path.join(cfg.lib, y) for y in sorted(os.listdir(cfg.lib) if os.path.isdir(cfg.lib) else []) if YEAR.match(y)]
+        return [p for y in years if os.path.isdir(y) for p in files_under(y) if is_media(p)]
+
+    def prepare(self, loose):
+        """Read every file's facts once (the inbox, and the library for what is usual), say what
+        each file is, and find the trips and busy days among them."""
+        cfg = self.cfg
+        media, filed = [p for p in loose if is_media(p)], self.filed()
+        aside = [p for p in files_under(os.path.join(cfg.root, NODATE)) if is_media(p)] if self.library and os.path.isdir(os.path.join(cfg.root, NODATE)) else []
+        self.facts = read_facts(media + filed + aside, self.progress, self.fact_cache)
+        self.times = {p: f['t'] for p, f in self.facts.items() if f['t']}
+        takeout = takeout_sidecars(loose)
+        for p in media:                                  # no date inside it: the Takeout .json beside it, then its name
+            if p not in self.times:
+                for source, t in (('Google Takeout .json', takeout_time(takeout[p]) if p in takeout else ''), ('the file name', name_time(p))):
+                    if t:
+                        self.times[p], self.guessed[p] = t, source
+                        break
+        self.kinds = {p: suggest.kind_of(os.path.basename(p), f) for p, f in self.facts.items()}
+        clips = live_photos.pairs(media + filed)          # a Live Photo counts once, and is what its still is
+        for clip, still in clips.items():
+            self.kinds[clip] = self.kinds[still]
+        photos = [{'t': self.times[p], 'gps': self.facts[p]['gps']} for p in media + filed
+                  if p in self.times and self.kinds[p] == 'photo' and p not in clips]
+        events = collections.defaultdict(set)             # event folders in the library -> the days of their photos
+        for p in filed:
+            parts = os.path.relpath(p, cfg.lib).split(os.sep)
+            if len(parts) > 3 and MONTH.match(parts[1]) and p in self.times:
+                events['/'.join([cfg.library, *parts[:3]])].add(suggest._day(self.times[p]))
+        found, self.of_day = suggest.suggestions(photos, list(events.items()), remembered_names(cfg))
+        self.suggestions = {x['id']: x for x in found}
+        self.filed_media = filed
+        return aside
+
+    def event_folder(self, s):
+        return os.path.join(self.cfg.root, s['folder'] or os.path.join(self.cfg.library, s['month'][:4], s['month'][5:], s['name']))
+
+    def choice(self, p, t, year=''):
+        """Where a file goes when it is not simply filed by month: (kind, folder, why, the trip or
+        day it belongs to). A screenshot is never a photo; a photo taken on a trip goes into the
+        trip's event; a picture you were sent goes aside unless it arrived on a trip. A busy day
+        only groups its photos: it is offered as an event, not made one."""
+        kind = self.kinds.get(p, 'photo')
+        if kind == 'screenshot':
+            return 'screenshot', os.path.join(self.cfg.root, suggest.other_folder(kind, t or year)), 'a screenshot or a graphic, not a photo', None
+        s = self.suggestions.get(self.of_day.get(t[:10])) if t else None
+        if s and (s['kind'] == 'trip' or s['folder']):      # a trip, or a day that already has its event folder
+            return 'trip', self.event_folder(s), f'trip: {s["where"]}', s
+        if kind == 'saved':
+            return 'saved', os.path.join(self.cfg.root, suggest.other_folder(kind, t or year)), 'no camera and no place: received or downloaded', None
+        return (None, None, None, s) if s else None
+
     # -- the loose inbox
     def sort_loose(self, files):
         media = [p for p in files if is_media(p)]
         side = {p for p in files if p.lower().endswith('.xmp')}
         takeout = takeout_sidecars(files)
         used = set(takeout.values())
-        times = recording_times(media, self.progress)
-        guessed = {}                                    # photo -> where its date came from, when not from inside it
-        for p in media:
-            if p not in times:
-                for source, t in (('Google Takeout .json', takeout_time(takeout[p]) if p in takeout else ''), ('the file name', name_time(p))):
-                    if t:
-                        times[p], guessed[p] = t, source
-                        break
-        months = {p: t[:7] for p, t in times.items()}
+        times, guessed = self.times, self.guessed       # guessed: photo -> where its date came from, when not from inside it
+        months = {p: times[p][:7] for p in media if p in times}
         clip_of = live_photos.pairs(media)                 # clip -> still
         clips = {still: clip for clip, still in clip_of.items()}
         for p in media:
@@ -331,33 +473,31 @@ class SortPlanner:
             members = [p] + ([clips[p]] if p in clips else [])
             group = f'pair:{self.cfg.rel(p)}' if len(members) > 1 else None
             self.pairs += len(members) > 1
-            first = len(self.moves)
+            first, plain = len(self.moves), None
             dups = [self.duplicate_of(m) for m in members]
             if all(dups):   # every half is already sorted: each is filed beside its copy
                 dests = [self.drop_duplicate(m, d, group) for m, d in zip(members, dups)]
             else:   # new, or a pair with a half that is new: the pair is never split
                 month = months.get(p) or next((months[m] for m in members if m in months), None)
-                if len(members) == 1:
-                    if month:
-                        y, mo = month.split('-')
-                        dests, why, kind = ([self.free(os.path.join(self.cfg.lib, y, mo, os.path.basename(p)))],
-                                            f'recorded {month}', 'sorted')
-                    else:
-                        dests, why, kind = ([self.free(os.path.join(self.cfg.root, NODATE, self.cfg.rel(p)))],
-                                            'no recording time', 'no date')
+                stem = os.path.splitext(os.path.basename(p))[0]
+                exts = [os.path.splitext(m)[1] for m in members]
+                if month:
+                    y, mo = month.split('-')
+                    folder, why, kind = os.path.join(self.cfg.lib, y, mo), f'recorded {month}', 'sorted'
                 else:
-                    stem = os.path.splitext(os.path.basename(p))[0]
-                    exts = [os.path.splitext(m)[1] for m in members]
-                    if month:
-                        y, mo = month.split('-')
-                        folder, why, kind = os.path.join(self.cfg.lib, y, mo), f'recorded {month}', 'sorted'
-                    else:
-                        folder = os.path.join(self.cfg.root, NODATE, self.cfg.rel(os.path.dirname(p)))
-                        why, kind = 'no recording time', 'no date'
-                    dests = self.free_set(folder, stem, exts)
-                    why += f'; Live Photo with {os.path.basename(members[1])}'
-                for m, dest in zip(members, dests):
-                    self.move(m, dest, why, kind, group)
+                    folder = os.path.join(self.cfg.root, NODATE, self.cfg.rel(os.path.dirname(p)))
+                    why, kind = 'no recording time', 'no date'
+                live = f'; Live Photo with {os.path.basename(members[1])}' if len(members) > 1 else ''
+                pick = self.choice(p, times.get(p) or next((times[m] for m in members if m in times), ''))
+                if pick and pick[3]:      # part of a trip or a busy day: filing it by month stays one click away
+                    plain = [{'dst': self.cfg.rel(os.path.join(folder, stem + e)), 'why': why + live, 'kind': kind} for e in exts]
+                if pick and pick[0]:
+                    kind, folder, why = pick[:3]
+                dests = self.free_set(folder, stem, exts)
+                for i, (m, dest) in enumerate(zip(members, dests)):
+                    self.move(m, dest, why + live, kind, group)
+                    if plain:
+                        self.moves[-1].update(plain=plain[i], moment=pick[3]['id'])
                 for m, dest in zip(members, dests):
                     self.remember(dest, m)
             with_photo = group or f'with:{self.cfg.rel(p)}'      # a sidecar is ticked and applied with its photo
@@ -372,12 +512,18 @@ class SortPlanner:
             if len(self.moves) > first + len(members):
                 for mv in self.moves[first:]:
                     mv['group'] = with_photo
+            if plain:                 # a sidecar goes loose with its photo
+                for mv in self.moves[first:]:
+                    mv.setdefault('plain', {'dst': os.path.join(os.path.dirname(plain[0]['dst']), os.path.basename(mv['dst'])), 'why': mv['why'], 'kind': mv['kind']})
             taken = times.get(p) or next((times[m] for m in members if m in times), None)
+            preset = next((mv['moment'] for mv in self.moves[first:] if mv.get('moment')), None)
             for mv in self.moves[first:]:
                 if taken and mv['kind'] != 'duplicate':
                     mv['t'] = taken          # when it was taken, for grouping into moments
+                if preset and mv['kind'] != 'duplicate':
+                    mv['moment'] = preset    # a sidecar belongs to its photo's trip
                 src = self.cfg.abs(mv['src'])
-                if src in guessed and mv['kind'] == 'sorted':
+                if src in guessed and mv['kind'] in ('sorted', 'trip'):
                     mv['set_date'] = times[src].replace('-', ':', 2)   # written into the file when applied
                     mv['why'] += f'; date from {guessed[src]}'
         return [p for p in files if not is_media(p) and (not p.lower().endswith('.xmp') or p in side)
@@ -436,6 +582,51 @@ class SortPlanner:
                     self.move(m, name, why + '; Live Photo', 'merged', group)
         return []
 
+    # -- what is already filed
+    def sort_filed(self, aside):
+        """The same questions for photos already filed by month, and for those set aside with no
+        date: screenshots and saved pictures leave for _other/, a trip's photos are gathered into
+        its event, a busy day's photos are grouped so they can be made one. A photo that is not
+        any of those is not mentioned. Event folders are left as they are."""
+        cfg = self.cfg
+        loose = [p for p in self.filed_media if MONTH.match(os.path.basename(os.path.dirname(p)))
+                 and YEAR.match(os.path.basename(os.path.dirname(os.path.dirname(p))))]
+        clip_of = live_photos.pairs(loose + aside)
+        clips = {still: clip for clip, still in clip_of.items()}
+        for p in loose + aside:
+            if p in clip_of:
+                continue
+            members = [p] + ([clips[p]] if p in clips else [])
+            t = self.times.get(p) or next((self.times[m] for m in members if m in self.times), '')
+            if p in aside and not t:
+                t = name_time(p)
+            filed_in = os.path.basename(os.path.dirname(os.path.dirname(p))) if p not in aside else ''    # the year folder says when, if the file does not
+            pick = self.choice(p, t, filed_in)
+            if not pick:
+                continue
+            kind, folder, why, s = pick
+            group = f'pair:{cfg.rel(p)}' if len(members) > 1 else None
+            first = len(self.moves)
+            if kind:
+                stem = os.path.splitext(os.path.basename(p))[0]
+                dests = self.free_set(folder, stem, [os.path.splitext(m)[1] for m in members])
+                for m, dest in zip(members, dests):
+                    self.move(m, dest, why, kind, group)
+                    for sc in (m + '.xmp', os.path.splitext(m)[0] + '.xmp'):
+                        if os.path.isfile(sc):
+                            self.move(sc, self.free(dest + '.xmp'), 'sidecar of ' + os.path.basename(m), 'sidecar', group or f'with:{cfg.rel(p)}')
+            else:                 # a busy day: nothing moves unless it is made an event
+                for m in members:
+                    self.move(m, m, 'stays where it is', 'stay', group)
+            if len(self.moves) > first + len(members):
+                for mv in self.moves[first:]:
+                    mv['group'] = group or f'with:{cfg.rel(p)}'
+            for mv in self.moves[first:]:
+                if t:
+                    mv['t'] = t
+                if s:                 # part of a trip or a busy day: staying where it is stays one click away
+                    mv.update(moment=s['id'], plain={'dst': mv['src'], 'why': 'stays where it is', 'kind': 'stay'})
+
     def run(self):
         cfg = self.cfg
         stray = sorted(y for y in os.listdir(cfg.root) if YEAR.match(y) and os.path.isdir(os.path.join(cfg.root, y)))
@@ -443,7 +634,11 @@ class SortPlanner:
             self.notes.append(f'year folders outside {cfg.library}/: {", ".join(stray)}; move them into it')
         events_dir = os.path.join(cfg.root, *EVENTS)
         packages = []
-        left = self.sort_loose(loose_files(cfg, packages))
+        loose = loose_files(cfg, packages)
+        aside = self.prepare(loose)
+        left = self.sort_loose(loose)
+        if self.library:
+            self.sort_filed(aside)
         for p in packages:
             self.notes.append(f'a photo library package, left where it is (export its photos into the inbox instead): {cfg.rel(p)}')
         if os.path.isdir(events_dir):
@@ -463,20 +658,40 @@ class SortPlanner:
         return left
 
 
-def plan_sort(cfg, progress=_noop):
-    """What sorting the inbox (and year-level event folders) would do."""
-    cache = HashCache(cfg)
-    planner = SortPlanner(cfg, progress, cache)
+def remembered_names(cfg):
+    """{the day a trip or busy day started: the event name you gave it}, so the next scan offers
+    your name again and not its own guess."""
+    try:
+        with open(os.path.join(cfg.state, 'event_names.json'), encoding='utf-8') as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def remember_name(cfg, start, name):
+    names = {**remembered_names(cfg), start: name}
+    with open(os.path.join(cfg.state, 'event_names.json'), 'w', encoding='utf-8') as f:
+        json.dump(names, f, indent=1, sort_keys=True)
+
+
+def plan_sort(cfg, progress=_noop, library=False):
+    """What sorting the inbox (and year-level event folders) would do. With library, also what the
+    same rules would do to photos already filed: screenshots out, trips gathered into events."""
+    cache, facts = HashCache(cfg), FactCache(cfg)
+    planner = SortPlanner(cfg, progress, cache, library, facts)
     progress(0, 0, 'looking through the inbox')
     try:
         left = planner.run()
     finally:
         cache.close()
+        facts.close()
     moments = assign_moments(planner.moves)
     kinds = collections.Counter(m['kind'] for m in planner.moves)
+    used = {m['moment'] for m in planner.moves if m.get('moment')}
     return {'kind': 'sort', 'moves': planner.moves, 'left': [cfg.rel(p) for p in left],
-            'notes': planner.notes,
-            'stats': {'moves': len(planner.moves), 'kinds': dict(kinds), 'pairs': planner.pairs,
+            'notes': planner.notes, 'scope': 'library' if library else 'inbox',
+            'suggestions': {k: v for k, v in planner.suggestions.items() if k in used},
+            'stats': {'moves': sum(1 for m in planner.moves if m['kind'] != 'stay'), 'kinds': dict(kinds), 'pairs': planner.pairs,
                       'left': len(left), 'empty_folders': len(prune_empty(cfg, False)), 'moments': moments}}
 
 
@@ -488,9 +703,9 @@ def _unit(m):
 def assign_moments(moves):
     """Give each dated loose move a moment ('k1', 'k2', … in time order): photos with no gap of
     more than MOMENT_GAP between them. A sidecar follows the photo it describes. Returns how many."""
-    ts = {}
+    ts, preset = {}, {_unit(m) for m in moves if m.get('moment')}      # a trip or a busy day is one moment already
     for m in moves:
-        if m.get('t') and m['kind'] != 'sidecar':
+        if m.get('t') and m['kind'] not in ('sidecar', 'screenshot', 'saved') and _unit(m) not in preset:
             ts.setdefault(_unit(m), m['t'])
     order = sorted(ts, key=lambda k: ts[k])
     which, n, last = {}, 0, None
@@ -501,14 +716,14 @@ def assign_moments(moves):
         which[k], last = f'k{n}', t
     by_name = {}                       # IMG_1.HEIC and IMG_1 -> its moment, for sidecars named either way
     for m in moves:
-        if m.get('t') and m['kind'] != 'sidecar':
+        if m.get('t') and m['kind'] != 'sidecar' and _unit(m) in which:
             by_name[m['src']] = by_name[os.path.splitext(m['src'])[0]] = which[_unit(m)]
     for m in moves:
-        if m.get('t'):
+        if m.get('t') and not m.get('moment'):
             k = which.get(_unit(m)) or (by_name.get(m['src'][:-4]) if m['kind'] == 'sidecar' else None)
             if k:
                 m['moment'] = k
-    return n
+    return len({m['moment'] for m in moves if m.get('moment')})
 
 
 def moment_cards(plan, library='library'):
@@ -525,6 +740,7 @@ def moment_cards(plan, library='library'):
                                  'also': collections.Counter(), 'months': collections.Counter(), 'sample': [], 'custom': False})
         c['files'] += 1
         c['custom'] |= m['kind'] == 'folder' or bool(m.get('also'))
+        c['event'] = c.get('event', False) or m['kind'] == 'trip'
         if m['kind'] == 'sidecar':
             continue
         unit = _unit(m)
@@ -535,7 +751,7 @@ def moment_cards(plan, library='library'):
                 c['on'].add(unit)
             c['months'][m['t'][:7]] += 1
             parts = m['src'].split('/')
-            c['from'][parts[1] if len(parts) > 2 else LOOSE[0]] += 1
+            c['from'][library if parts[0] == library else parts[1] if len(parts) > 2 else LOOSE[0]] += 1
             c['to'][os.path.dirname(m['dst'])] += 1
             if m.get('also'):
                 c['also'][os.path.dirname(m['also'])] += 1
@@ -544,7 +760,9 @@ def moment_cards(plan, library='library'):
     out = []
     for c in sorted(cards.values(), key=lambda c: c['start']):
         month = c['months'].most_common(1)[0][0]
-        out.append({'id': c['id'], 'start': c['start'], 'end': c['end'], 'photos': len(c['units']), 'selected': len(c['on']),
+        hint = (plan.get('suggestions') or {}).get(c['id'])
+        out.append({'suggest': hint and {k: hint[k] for k in ('kind', 'name', 'where')}, 'event': c.get('event', False),
+                    'id': c['id'], 'start': c['start'], 'end': c['end'], 'photos': len(c['units']), 'selected': len(c['on']),
                     'files': c['files'], 'month': month, 'event_in': f'{library}/{month[:4]}/{month[5:]}',   # where a new event for it goes
                     'from': [k for k, _ in c['from'].most_common()], 'to': [list(x) for x in c['to'].most_common()], 'also': [list(x) for x in c['also'].most_common()],
                     'sample': c['sample'], 'custom': c['custom']})
@@ -745,7 +963,7 @@ def drop_handled(plan, gone):
         kinds = collections.Counter(m['kind'] for m in moves)
         keys = {m.get('group') or f'm{m["id"]}' for m in moves}
         plan['excluded'] = [k for k in plan.get('excluded', []) if k in keys]
-        plan['stats'] = {**plan['stats'], 'moves': len(moves), 'kinds': dict(kinds),
+        plan['stats'] = {**plan['stats'], 'moves': sum(1 for m in moves if m['kind'] != 'stay'), 'kinds': dict(kinds),
                          'pairs': len({m['group'] for m in moves if (m.get('group') or '').startswith('pair:')}),
                          'left': len(plan['left'])}
         if 'moments' in plan['stats']:
@@ -767,7 +985,7 @@ def carry_forward(plan, run):
     plan['rev'] = plan.get('rev', 0) + 1
     if plan['kind'] == 'sort':
         drop_handled(plan, gone)
-        return len(plan['moves'])
+        return sum(1 for m in plan['moves'] if m['kind'] != 'stay')    # a photo that stays is nothing left to do
     if plan['kind'] == 'duplicates':
         groups = []
         for g in plan['groups']:
@@ -1009,7 +1227,8 @@ def selected_moves(plan, cfg=None, moves=None):
                  else immich_moves(cfg, plan) if plan['kind'] == 'immich' else plan['moves'])
     off_groups, off_kinds = set(plan.get('excluded', [])), set(plan.get('excluded_kinds', []))
     pending = set(plan.get('pending', ()))       # already queued to apply
-    return [m for m in moves if (m.get('group') or f'm{m["id"]}') not in off_groups and m['kind'] not in off_kinds and m.get('id') not in pending]
+    return [m for m in moves if (m.get('group') or f'm{m["id"]}') not in off_groups and m['kind'] not in off_kinds and m.get('id') not in pending
+            and m['kind'] != 'stay']
 
 
 def file_type(rel):
@@ -1102,6 +1321,42 @@ def send_to_folder(cfg, plan, ids, folder, copy=False):
                 taken.add(m['dst'].lower())
     plan['stats'] = {**plan['stats'], 'kinds': dict(collections.Counter(m['kind'] for m in moves))}
     return len(chosen)
+
+
+def event_name(name, month):
+    """A name for an event folder, in the one form they all have: YYYY_MM_Words. 'Tame Impala' for
+    September 2026 is 2026_09_Tame_Impala; a name that already starts with a year and month keeps them."""
+    words = re.sub(r'[^\w]+', '_', (name or '').strip(), flags=re.UNICODE).strip('_')
+    if not words:
+        raise ValueError('give the event a name')
+    return words if NAMED.match(words) else f'{month[:4]}_{month[5:7]}_{words}'
+
+
+def set_event(cfg, plan, moment, name=None):
+    """Make a trip or a busy day an event with this name (or rename it), or with no name file its
+    photos loose again: those from the inbox by month, those already filed where they are. Only the
+    plan changes. Returns the folder, '' for loose."""
+    s = (plan.get('suggestions') or {}).get(moment)
+    if not s:
+        raise ValueError('that is not a trip or a busy day of this scan')
+    mine = [m for m in plan['moves'] if m.get('moment') == moment and m['kind'] != 'duplicate']
+    if name is None:
+        folder = ''
+        for m in mine:
+            m.pop('planned', None), m.pop('also', None)
+            m.update(m.get('plain', {}))
+    else:
+        name = event_name(name, s['month'])
+        folder = s['folder'] if s['folder'] and s['folder'].rsplit('/', 1)[-1] == name else f'{cfg.library}/{s["month"][:4]}/{s["month"][5:7]}/{name}'
+        send_to_folder(cfg, plan, [m['id'] for m in mine], folder)
+        for m in mine:
+            m.pop('planned', None)                       # the event is the sorter's choice now, not a folder of your own
+            if m['kind'] == 'folder':
+                m.update(kind='trip', why=f'event: {s["where"]}')
+        s['name'] = name
+        remember_name(cfg, s['start'], name)
+    plan['stats'] = {**plan['stats'], 'kinds': dict(collections.Counter(m['kind'] for m in plan['moves']))}
+    return folder
 
 
 def _make_dirs(cfg, folder):

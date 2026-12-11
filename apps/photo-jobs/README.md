@@ -27,6 +27,32 @@ too), the tick box, or **Show files** for the rows. **Same as before** repeats t
 the last card you changed, so a trip's days take one click each. It changes only the plan; files move
 when you apply. Photos with no date are not in a moment (they go to `_no_date`).
 
+**Not photos.** The library Immich shows is for trips, people and events. A screenshot, a screen
+recording or a graphic (its name says so, the phone tagged it, or it is a PNG no camera made) is
+offered for `_other/screenshots/YYYY/`; a picture with no camera and no place in it (sent to you,
+downloaded) for `_other/saved/YYYY/`; `undated` stands in for the year when there is none. Immich
+scans only `library/`, so `_other` is out of its sight. They are the **screenshot** and **saved
+picture** chips: look, tick, apply. A photo you took of a sign or a receipt looks like any other
+photo and is not found this way.
+
+**Trips and busy days.** Photos taken on a run of days far from where you usually are (a place
+seen on ten or more days of a year is usual; 80 km from all of them is away) are a trip. It is one
+card in Moments, offered as one event, `library/YYYY/MM/YYYY_MM_Place`: the country when abroad,
+else the town most of its photos were taken in, from a list of towns shipped with the app (no
+network; a park gets its nearest town, so **Rename…** is on the card). A trip that already has an
+event folder for that month goes into it. A picture sent to you during a trip goes with the trip.
+A day at home with forty or more photos is grouped as one card and stays loose until
+**Make it an event…** names it. Event names always start with the year and month; type
+`Tame Impala` and the folder is `2026_09_Tame_Impala`. A name you give is offered again by the next
+scan. **Keep loose** undoes an event: inbox photos are filed by month, filed photos stay put.
+The **Trips and busy days** chip shows only these cards.
+
+**Scan inbox + library** asks the same two questions of photos already filed loose in a month
+folder, and of `_no_date`: screenshots and saved pictures out, each trip gathered into its event.
+Event folders are left as they are, and a photo that is none of those is not mentioned. What
+ExifTool says about a file is remembered (`STATE_DIR/facts.db`, by name, size and time, so it
+follows a file that moves): the first library scan reads every file, later ones only new files.
+
 **The Inbox starts with nothing ticked**, and in Files, Apply takes only the moves the current
 filter shows and you ticked; ticks outside the filter wait. Three actions work on that selection:
 **Apply** (where the sorter chose), **Send to a folder…** (below), and **Move to _trash**, which moves
@@ -53,6 +79,7 @@ the family folder at no extra space. Undo removes the copy only if it is still i
 Where things are put decides what happens to them:
 
 - `_inbox/loose/` each photo and video is dated by ExifTool and filed in `library/YYYY/MM/`. So is anything else in `_inbox` outside `events/`: a phone or camera folder copied in as it is (`_inbox/GoPro/`, `_inbox/iPhone/`) needs no moving first.
+- `_other/` is for what is not a photo you took (screenshots, saved pictures). Outside `library/`, so Immich never shows it.
 - `_inbox/events/<folder>` each folder moves whole into the month most of its photos are from (or the month before, if it has at least half as many there).
 - `library/YYYY/<folder>` a folder directly in a year is an event too.
 - A loose photo with no date inside it is dated by its Google Takeout `.json` (`photoTakenTime`, turned into the NAS's local time), else by a date in its own name (`IMG_20230614_171500.jpg`, `Screenshot 2022-11-03 at 9.41.02.png`; noon when the name has no time). Applying writes that date into the file so Immich shows it too, and the `.json` moves with its photo. The row's reason says where the date came from.

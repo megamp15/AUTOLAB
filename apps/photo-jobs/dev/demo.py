@@ -4,7 +4,8 @@
     python3 apps/photo-jobs/dev/demo.py [folder] [port]
 
 Builds a library under `folder` (default: a temp dir) with Live Photos, events, duplicates, an
-event whose name disagrees with its photos and a few photos with no date, then serves the page.
+event whose name disagrees with its photos, a few photos with no date, a trip to Tokyo (some filed, some
+in the inbox) and a few screenshots and saved pictures, then serves the page.
 Dates come from the stand-in exiftool and the Immich trash from a stand-in Immich, so no real photos,
 ExifTool or Immich are needed. Run it again on
 the same folder to start from where you left off; delete the folder to start over.
@@ -106,6 +107,25 @@ if not dates_file.exists():
     for i in range(4):
         put(f'_inbox/events/2025-03 Birthday/IMG_{6000 + i}.JPG', blob(f'bday{i}'), '2025-04')
     put('_inbox/events/Receipts/r1.jpg', blob('r1'))   # an event with nothing to date it by
+    # where photos were taken and what made them: at home on twelve days, four days in Tokyo already filed
+    # by month with one more evening still in the inbox, and things that are not photos at all
+    looks, HOME, TOKYO = {}, {'lat': 29.76, 'lon': -95.37}, {'lat': 35.68, 'lon': 139.76}
+    for d in range(1, 13):
+        put(f'library/2025/05/HOME_{d:02d}.JPG', blob(f'home{d}'), f'2025:05:{d:02d} 10:00:00')
+        looks[f'library/2025/05/HOME_{d:02d}.JPG'] = HOME
+    for i in range(28):
+        put(f'library/2025/09/TYO_{i:02d}.JPG', blob(f'tyo{i}'), f'2025:09:{27 + i % 4:02d} {9 + i % 8:02d}:{i:02d}:00')
+        looks[f'library/2025/09/TYO_{i:02d}.JPG'] = TOKYO
+    for i in range(3):
+        put(f'_inbox/Pixel/TYO_night_{i}.jpg', blob(f'tyon{i}'), f'2025:09:28 21:0{i}:00')
+        looks[f'_inbox/Pixel/TYO_night_{i}.jpg'] = TOKYO
+    for rel, when, look in (('_inbox/Pixel/Screenshot_20250810-101500.png', '2025:08:10 10:15:00', {'model': '', 'w': 1080, 'h': 2400}),
+                            ('_inbox/loose/IMG-20250702-WA0003.jpg', '2025:07:02 18:00:00', {'model': ''}),
+                            ('library/2025/06/IMG_2300.PNG', '2025:06:03 08:00:00', {'model': '', 'w': 1179, 'h': 2556}),
+                            ('library/2025/06/meme.jpg', '2025:06:04 08:00:00', {'model': ''})):
+        put(rel, blob(rel), when)
+        looks[rel] = look
+    (root / 'dates.json.meta').write_text(json.dumps(looks))
     dates_file.write_text(json.dumps(dates))
     # photos "deleted in Immich": files still in the library, one Live Photo, one already gone
     trashed = []

@@ -27,7 +27,7 @@ sys.path.insert(0, str(APP))
 sys.path.insert(0, str(APP / 'dev'))
 
 from fake_immich import FakeImmich, sha1b64  # noqa: E402
-from photo_jobs import core, immich, jobs, metadata, nodate, pairs, previews, server, unzip  # noqa: E402
+from photo_jobs import core, immich, jobs, metadata, nodate, pairs, places, previews, server, suggest, unzip  # noqa: E402
 
 FAKE_EXIFTOOL = (APP / 'dev/fake_exiftool.py').read_text()
 
@@ -2192,7 +2192,7 @@ class DatesWithoutExif(Library):
         self.put('_inbox/loose/176971082174389512.JPG', 'c')                        # a long id is not a date
         plan, _ = self.sort()
         self.assertEqual(self.move(plan, '_inbox/loose/IMG_20230614_171500.jpg')['set_date'], '2023:06:14 17:15:00')
-        self.assertEqual(self.move(plan, '_inbox/loose/Screenshot 2022-11-03 at 9.41.02.png')['dst'], 'library/2022/11/Screenshot 2022-11-03 at 9.41.02.png')
+        self.assertEqual(self.move(plan, '_inbox/loose/Screenshot 2022-11-03 at 9.41.02.png')['dst'], '_other/screenshots/2022/Screenshot 2022-11-03 at 9.41.02.png')   # dated by its name, and not a photo
         self.assertIn('the file name', self.move(plan, '_inbox/loose/IMG_20230614_171500.jpg')['why'])
         self.assertEqual(self.move(plan, '_inbox/loose/176971082174389512.JPG')['kind'], 'no date')
 
@@ -2291,6 +2291,202 @@ class Moments(Library):
         self.assertEqual(self.cards(), [])
 
 
+class NotPhotos(Library):
+    """Screenshots and saved pictures are not photos you took: they go to _other/, which Immich does not scan."""
+
+    def looks(self, **files):
+        (self.tmp / 'dates.json.meta').write_text(json.dumps(files))
+
+    def plan(self, **kw):
+        self.sync_dates()
+        return core.plan_sort(self.cfg, **kw)
+
+    def dst(self, plan, src):
+        return next(m for m in plan['moves'] if m['src'] == src)['dst']
+
+    def test_what_a_file_is_comes_from_its_name_its_camera_and_its_size(self):
+        cam, none = {'cam': 'Apple iPhone 15', 'w': 4032, 'h': 3024}, {'cam': '', 'w': 800, 'h': 600}
+        self.assertEqual(suggest.kind_of('IMG_1.HEIC', cam), 'photo')
+        self.assertEqual(suggest.kind_of('IMG_1.PNG', {'cam': '', 'w': 1179, 'h': 2556}), 'screenshot')           # a phone's screen
+        self.assertEqual(suggest.kind_of('poster.png', none), 'screenshot')                                       # a graphic: no camera made a PNG
+        self.assertEqual(suggest.kind_of('IMG_2.JPG', {**cam, 'note': 'Screenshot'}), 'screenshot')               # the phone says so
+        self.assertEqual(suggest.kind_of('Screen Recording 2025-01-02.mov', cam), 'screenshot')
+        self.assertEqual(suggest.kind_of('RPReplay_Final1700000000.MP4', none), 'screenshot')
+        self.assertEqual(suggest.kind_of('IMG-20240102-WA0007.jpg', none), 'saved')                               # sent to you
+        self.assertEqual(suggest.kind_of('IMG_3.JPG', {'cam': '', 'w': 1170, 'h': 2532}), 'screenshot')           # a screen saved as a JPEG
+        self.assertEqual(suggest.kind_of('IMG_4.JPG', {**none, 'gps': [29.7, -95.3]}), 'photo')                   # it knows where it was taken
+        self.assertEqual(suggest.kind_of('clip.MOV', none), 'photo')                                              # a video with no camera is still a video
+
+    def test_inbox_screenshots_and_saved_pictures_go_to_other_by_year(self):
+        self.put('_inbox/loose/IMG_1.PNG', 'shot', '2024-03')
+        self.put('_inbox/loose/IMG_1.PNG.xmp', 'meta')
+        self.put('_inbox/loose/WA0007.jpg', 'sent', '2024-05')
+        self.put('_inbox/loose/nodate.png', 'meme')
+        self.put('_inbox/loose/IMG_2.JPG', 'photo', '2024-03')
+        self.looks(**{'_inbox/loose/IMG_1.PNG': {'model': '', 'w': 1179, 'h': 2556}, '_inbox/loose/WA0007.jpg': {'model': ''},
+                      '_inbox/loose/nodate.png': {'model': ''}})
+        plan = self.plan()
+        self.assertEqual(self.dst(plan, '_inbox/loose/IMG_1.PNG'), '_other/screenshots/2024/IMG_1.PNG')
+        self.assertEqual(self.dst(plan, '_inbox/loose/IMG_1.PNG.xmp'), '_other/screenshots/2024/IMG_1.PNG.xmp')
+        self.assertEqual(self.dst(plan, '_inbox/loose/WA0007.jpg'), '_other/saved/2024/WA0007.jpg')
+        self.assertEqual(self.dst(plan, '_inbox/loose/nodate.png'), '_other/screenshots/undated/nodate.png')
+        self.assertEqual(self.dst(plan, '_inbox/loose/IMG_2.JPG'), 'library/2024/03/IMG_2.JPG')
+        self.assertEqual(plan['stats']['kinds'], {'screenshot': 2, 'sidecar': 1, 'saved': 1, 'sorted': 1})
+        self.assertEqual(plan['stats']['moments'], 1)                       # only the photo is a moment
+        plan.update(excluded=[], excluded_kinds=[])
+        core.apply_moves(self.cfg, core.selected_moves(plan, self.cfg))
+        self.assertIn('_other/screenshots/2024/IMG_1.PNG', self.tree())
+
+    def test_the_inbox_scan_leaves_the_library_alone_and_the_library_scan_does_not(self):
+        self.put('library/2024/03/shot.png', 'shot', '2024-03')
+        self.put('library/2024/03/shot.png.xmp', 'meta')
+        self.put('library/2024/03/IMG_9.JPG', 'photo', '2024-03')
+        self.put('library/2024/03/2024_03_Trip/poster.png', 'in an event', '2024-03')
+        self.put('_no_date/_inbox/loose/meme.jpg', 'meme')
+        self.put('_no_date/_inbox/loose/real.jpg', 'a photo with no date')
+        self.looks(**{'library/2024/03/shot.png': {'model': ''}, 'library/2024/03/2024_03_Trip/poster.png': {'model': ''},
+                      '_no_date/_inbox/loose/meme.jpg': {'model': ''}})
+        self.assertEqual(self.plan()['moves'], [])
+        plan = self.plan(library=True)
+        self.assertEqual({m['src']: m['dst'] for m in plan['moves']},
+                         {'library/2024/03/shot.png': '_other/screenshots/2024/shot.png',
+                          'library/2024/03/shot.png.xmp': '_other/screenshots/2024/shot.png.xmp',
+                          '_no_date/_inbox/loose/meme.jpg': '_other/saved/undated/meme.jpg'})     # the event's poster and the real photos stay
+        self.assertEqual(plan['scope'], 'library')
+
+    def test_what_exiftool_said_is_remembered_and_follows_a_file_that_moves(self):
+        self.put('_inbox/loose/IMG_2.JPG', 'photo', '2024-03')
+        self.plan()
+        os.rename(self.root / '_inbox/loose/IMG_2.JPG', self.root / '_inbox/loose' / 'elsewhere.JPG')
+        os.rename(self.root / '_inbox/loose/elsewhere.JPG', self.root / '_inbox/IMG_2.JPG')
+        self.dates.clear()                                   # exiftool would now say it has no date
+        self.assertEqual(self.dst(self.plan(), '_inbox/IMG_2.JPG'), 'library/2024/03/IMG_2.JPG')
+
+
+class TripsAndDays(Library):
+    """Photos taken far from the usual places are a trip, offered as one event named for where it was."""
+    HOME, TOKYO = {'lat': 29.76, 'lon': -95.37}, {'lat': 35.68, 'lon': 139.76}
+
+    def setUp(self):
+        super().setUp()
+        self.app, self.where = server.App(self.cfg), {}
+        for day in range(1, 13):                             # at home on twelve days: that is the usual place
+            self.photo(f'library/2025/05/H{day}.JPG', f'2025:05:{day:02d} 10:00:00', self.HOME)
+        for n in range(26):                                  # a trip already filed by month, with one more day in the inbox
+            self.photo(f'library/2025/09/T{n}.JPG', f'2025:09:{27 + n % 3} 09:{n:02d}:00', self.TOKYO)
+        self.photo('_inbox/phone/N1.HEIC', '2025:09:28 20:00:00', self.TOKYO)
+        self.put('_inbox/phone/N1.MOV', 'clip', '2025:09:28 20:00:00')
+        self.put('_inbox/phone/N1.HEIC.xmp', 'meta')
+        self.put('_inbox/phone/sent.jpg', 'from a friend', '2025:09:28 21:00:00')
+        self.put('_inbox/phone/shot.png', 'a screenshot', '2025:09:28 22:00:00')
+        self.where.update({'_inbox/phone/sent.jpg': {'model': ''}, '_inbox/phone/shot.png': {'model': ''}})
+
+    def photo(self, rel, when, at):
+        self.put(rel, rel, when)
+        self.where[rel] = dict(at)
+
+    def scan(self, library=True):
+        (self.tmp / 'dates.json.meta').write_text(json.dumps(self.where))
+        self.sync_dates()
+        self.plan = core.plan_sort(self.cfg, library=library)
+        self.plan.update(id='p1', applied=None)
+        core.nothing_ticked(self.plan)
+        self.app.jobs.save_plan(self.plan)
+        return self.plan
+
+    def call(self, method, path, body=None, query=None):
+        return self.app.route(method, path, query or {}, body or {})[1]
+
+    def dst(self, src):
+        return next(m for m in self.app.jobs.plan('p1')['moves'] if m['src'] == src)['dst']
+
+    def test_the_nearest_town_names_a_place_offline(self):
+        self.assertEqual((places.nearest(35.68, 139.76)['country'], places.nearest(29.76, -95.37)['name']), ('Japan', 'Houston'))
+        self.assertIsNone(places.nearest(0.0, -30.0))        # the middle of the Atlantic
+        self.assertEqual(places.folder_word('São Paulo'), 'Sao_Paulo')
+
+    def test_a_trip_is_one_event_named_for_the_country_and_takes_what_arrived_on_it(self):
+        plan = self.scan()
+        (s,) = plan['suggestions'].values()
+        self.assertEqual((s['kind'], s['name'], s['start'], s['end']), ('trip', '2025_09_Japan', '2025-09-27', '2025-09-29'))
+        self.assertEqual(self.dst('library/2025/09/T0.JPG'), 'library/2025/09/2025_09_Japan/T0.JPG')
+        self.assertEqual(self.dst('_inbox/phone/N1.HEIC'), 'library/2025/09/2025_09_Japan/N1.HEIC')
+        self.assertEqual(self.dst('_inbox/phone/N1.MOV'), 'library/2025/09/2025_09_Japan/N1.MOV')
+        self.assertEqual(self.dst('_inbox/phone/N1.HEIC.xmp'), 'library/2025/09/2025_09_Japan/N1.HEIC.xmp')
+        self.assertEqual(self.dst('_inbox/phone/sent.jpg'), 'library/2025/09/2025_09_Japan/sent.jpg')      # sent to you on the trip: part of it
+        self.assertEqual(self.dst('_inbox/phone/shot.png'), '_other/screenshots/2025/shot.png')           # a screenshot never is
+        self.assertFalse(any(m['src'].startswith('library/2025/05') for m in plan['moves']))              # days at home are not mentioned
+        (card,) = self.call('GET', '/api/plans/p1/moments')['moments']
+        self.assertEqual((card['suggest']['name'], card['event'], card['photos'], card['selected']), ('2025_09_Japan', True, 28, 0))
+        self.assertEqual(card['to'], [['library/2025/09/2025_09_Japan', 28]])
+
+    def test_an_inbox_scan_still_knows_the_trip_but_moves_nothing_in_the_library(self):
+        plan = self.scan(library=False)
+        self.assertEqual({m['src'].split('/')[0] for m in plan['moves']}, {'_inbox'})
+        self.assertEqual(self.dst('_inbox/phone/N1.HEIC'), 'library/2025/09/2025_09_Japan/N1.HEIC')
+
+    def test_a_trip_is_renamed_and_the_name_is_offered_again_next_time(self):
+        self.scan()
+        k = next(iter(self.plan['suggestions']))
+        self.call('PATCH', '/api/plans/p1', {'event': {'moment': k, 'name': 'Tokyo with Sam'}})
+        self.assertEqual(self.dst('library/2025/09/T0.JPG'), 'library/2025/09/2025_09_Tokyo_with_Sam/T0.JPG')
+        self.assertEqual(self.dst('_inbox/phone/N1.MOV'), 'library/2025/09/2025_09_Tokyo_with_Sam/N1.MOV')
+        self.assertEqual(self.dst('_inbox/phone/N1.HEIC.xmp'), 'library/2025/09/2025_09_Tokyo_with_Sam/N1.HEIC.xmp')
+        self.assertFalse(any('planned' in m for m in self.app.jobs.plan('p1')['moves']))
+        self.assertEqual(next(iter(self.scan()['suggestions'].values()))['name'], '2025_09_Tokyo_with_Sam')
+        self.assertEqual(core.event_name('2025_10_Peru Hike', '2025-09'), '2025_10_Peru_Hike')            # its own year and month are kept
+
+    def test_a_trip_filed_loose_leaves_the_library_alone_and_files_the_inbox_by_month(self):
+        self.scan()
+        k = next(iter(self.plan['suggestions']))
+        self.call('PATCH', '/api/plans/p1', {'event': {'moment': k, 'loose': True}})
+        self.assertEqual(self.dst('_inbox/phone/N1.HEIC'), 'library/2025/09/N1.HEIC')
+        self.assertEqual(self.dst('_inbox/phone/N1.HEIC.xmp'), 'library/2025/09/N1.HEIC.xmp')
+        self.assertEqual(self.dst('library/2025/09/T0.JPG'), 'library/2025/09/T0.JPG')
+        self.call('PATCH', '/api/plans/p1', {'all': True})
+        plan = self.app.jobs.plan('p1')
+        moves = core.selected_moves(plan, self.cfg)
+        self.assertFalse(any(m['src'].startswith('library/') for m in moves))                           # what stays is never a move
+        self.assertEqual(self.call('GET', '/api/plans/p1')['moves'], len(moves))
+        self.assertFalse(self.call('GET', '/api/plans/p1/moments')['moments'][0]['event'])
+        self.call('PATCH', '/api/plans/p1', {'event': {'moment': k, 'name': 'Japan'}})                   # and an event again
+        self.assertEqual(self.dst('library/2025/09/T0.JPG'), 'library/2025/09/2025_09_Japan/T0.JPG')
+
+    def test_applying_a_trip_gathers_it_and_undo_puts_it_back(self):
+        self.scan()
+        before = self.tree()
+        self.call('PATCH', '/api/plans/p1', {'moments': list(self.plan['suggestions']), 'selected': True})
+        plan = self.app.jobs.plan('p1')
+        run = core.apply_moves(self.cfg, core.selected_moves(plan, self.cfg))
+        self.assertEqual({m['status'] for m in run['moves']}, {'moved'})
+        self.assertEqual(len([p for p in self.tree() if p.startswith('library/2025/09/2025_09_Japan/')]), 30)   # 26 filed, the pair, its sidecar, the sent one
+        self.assertIn('_inbox/phone/shot.png', self.tree())                                                      # not ticked: not part of the trip
+        core.undo_run(self.cfg, run)
+        self.assertEqual(self.tree(), before)
+
+    def test_a_trip_that_already_has_its_event_folder_goes_into_it(self):
+        self.photo('library/2025/09/2025_09_Tokyo/E1.JPG', '2025:09:27 08:00:00', self.TOKYO)
+        self.scan()
+        self.assertEqual(next(iter(self.plan['suggestions'].values()))['name'], '2025_09_Tokyo')
+        self.assertEqual(self.dst('library/2025/09/T0.JPG'), 'library/2025/09/2025_09_Tokyo/T0.JPG')
+        self.assertFalse(any(m['src'].endswith('E1.JPG') for m in self.plan['moves']))                           # already there
+
+    def test_a_busy_day_at_home_is_grouped_and_only_becomes_an_event_when_named(self):
+        for n in range(41):
+            self.photo(f'library/2025/05/B{n}.JPG' if n % 2 else f'_inbox/phone/B{n}.JPG', f'2025:05:20 1{n % 10}:{n:02d}:00', self.HOME)
+        self.scan()
+        day = next(s for s in self.plan['suggestions'].values() if s['kind'] == 'day')
+        self.assertEqual((day['name'], day['start']), ('2025_05_Houston', '2025-05-20'))
+        self.assertEqual(self.dst('_inbox/phone/B0.JPG'), 'library/2025/05/B0.JPG')                           # loose until you say so
+        self.assertEqual(self.dst('library/2025/05/B1.JPG'), 'library/2025/05/B1.JPG')
+        card = next(c for c in self.call('GET', '/api/plans/p1/moments')['moments'] if c['id'] == day['id'])
+        self.assertEqual((card['photos'], card['event'], card['suggest']['kind']), (41, False, 'day'))
+        self.assertEqual(self.call('GET', '/api/plans/p1/moves')['total'], self.call('GET', '/api/plans/p1')['moves'])   # what stays is not a row
+        self.call('PATCH', '/api/plans/p1', {'event': {'moment': day['id'], 'name': 'Eid at home'}})
+        self.assertEqual(self.dst('library/2025/05/B1.JPG'), 'library/2025/05/2025_05_Eid_at_home/B1.JPG')
+        self.assertEqual(self.dst('_inbox/phone/B0.JPG'), 'library/2025/05/2025_05_Eid_at_home/B0.JPG')
+
+
 class Pairs(unittest.TestCase):
     def test_pairing_is_by_folder_and_name(self):
         self.assertEqual(pairs.pairs(['/a/IMG_1.HEIC', '/a/IMG_1.MOV', '/b/IMG_1.MOV', '/a/IMG_2.MOV']),
@@ -2368,7 +2564,7 @@ class Api(Library):
         self.assertEqual((plan['applied'], plan['moves'], plan['selected']), (None, 2, 2))
         self.call('POST', f'/api/plans/{plan_id}/apply', {'filter': {'types': ['png']}})
         self.assertEqual(self.wait()['state'], 'done')
-        self.assertIn('library/2025/07/Screenshot.PNG', self.tree())
+        self.assertIn('_other/screenshots/2025/Screenshot.PNG', self.tree())
         self.assertIn('_inbox/loose/IMG_3.JPG', self.tree())
 
     def test_what_is_shown_and_ticked_can_go_straight_to_trash_and_come_back(self):

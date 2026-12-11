@@ -314,7 +314,7 @@
   const $ = (s, r = document) => r.querySelector(s);
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
   const clamp = v => v < 0 ? 0 : v > 1 ? 1 : v;
-  const KIND_LABEL = { trash: 'to _trash', sorted: 'dated', folder: 'your folder', 'no date': 'no date', event: 'event', merged: 'merged', duplicate: 'duplicate', sidecar: 'sidecar' };
+  const KIND_LABEL = { screenshot: 'screenshot', saved: 'saved picture', trip: 'event', stay: 'stays', trash: 'to _trash', sorted: 'dated', folder: 'your folder', 'no date': 'no date', event: 'event', merged: 'merged', duplicate: 'duplicate', sidecar: 'sidecar' };
   const fmtGiB = b => b >= 1073741824 ? (b / 1073741824).toFixed(1) + ' GiB' : b >= 1048576 ? (b / 1048576).toFixed(b >= 1.05e7 ? 0 : 1) + ' MiB' : Math.max(1, Math.round(b / 1024)) + ' KiB';
   const ago = t => { const s = Date.now() / 1000 - t; return s < 90 ? 'just now' : s < 5400 ? Math.round(s / 60) + ' min ago' : s < 129600 ? Math.round(s / 3600) + ' h ago' : new Date(t * 1000).toLocaleDateString([], { month: 'short', day: 'numeric' }); };
 
@@ -693,8 +693,9 @@
     s.rows = append ? s.rows.concat(page.moves) : page.moves;
     return page.moves;
   }
+  const momentQuery = o => qs({ ...o, suggested: state.sort.onlyEvents ? '1' : '' });
   async function fetchMoments(append) {
-    const s = state.sort, page = await api(`/plans/${s.plan.id}/moments?` + qs({ offset: append ? s.moments.length : 0, limit: 30 }));
+    const s = state.sort, page = await api(`/plans/${s.plan.id}/moments?` + momentQuery({ offset: append ? s.moments.length : 0, limit: 30 }));
     s.mtotal = page.total; s.moments = append ? s.moments.concat(page.moments) : page.moments;
     return page.moments;
   }
@@ -929,8 +930,9 @@
   function viewInbox() {
     const s = state.sort, st = state.status;
     main.append(headPanel({
-      title: 'Inbox', text: 'Photos anywhere in _inbox (a loose pile, or a phone or camera folder copied in as it is) are dated one by one; each folder in _inbox/events moves whole. Moments groups the loose photos by when they were taken, so you can name a whole outing or trip day at once. Scanning first unpacks any zip file there, beside the zip, and moves the zip to _trash once every file in it is checked. Nothing else moves until you apply.',
+      title: 'Inbox', text: 'Photos anywhere in _inbox (a loose pile, or a phone or camera folder copied in as it is) are dated one by one; each folder in _inbox/events moves whole. Screenshots and saved pictures are not photos you took: they are offered for _other, which Immich does not show. Photos taken away from where you usually are, are offered as one event per trip, named for the place; a busy day at home is grouped so you can name it. Moments shows those first-hand, and groups the rest by when they were taken. Scan inbox + library asks the same of photos already filed. Scanning first unpacks any zip file there, beside the zip, and moves the zip to _trash once every file in it is checked. Nothing else moves until you apply.',
       last: () => lastScan('sort'), label: s.plan ? 'Scan again' : 'Scan inbox', action: () => startPlan('sort', s, x => { x.plan = null; x.rows = []; }),
+      second: { label: 'Scan inbox + library', title: 'Also look at photos already filed by month, and at _no_date: screenshots and saved pictures out to _other, each trip gathered into its event. The first time reads every file and takes a while.', action: () => startPlan('sort', s, x => { x.plan = null; x.rows = []; }, { library: true }) },
       stats: st && [[st.inbox.loose, 'loose · waiting', 'Photos in _inbox/loose, not sorted yet'], [st.inbox.events, 'in events · waiting', 'Photos in _inbox/events folders, not placed yet'],
                     [st.inbox.no_date, 'no date · set aside', 'Put aside in _no_date by an earlier run because no date is stored inside them. Click to look at them and give them a date.', 'nodate'],
                     [st.inbox.duplicates, 'duplicates · set aside', 'Put aside in _duplicates by an earlier run'],
@@ -948,7 +950,8 @@
       const views = segmented([['files', 'Files', 'Every move, one row each'],
         ['moments', `Moments · ${p.stats.moments.toLocaleString()}`, 'Loose photos grouped by when they were taken: decide for a whole outing or trip day at once']], moments ? 'moments' : 'files',
         async v => { if (v === s.view) return; s.view = v; if (v === 'moments') await fetchMoments(false); render(); });
-      if (moments) tools.replaceChildren(views, spacer(), el('span', 'muted', 'Make an event or send to the family folder per moment; Same as before repeats your last choice on the next one.'));
+      if (moments) { tools.replaceChildren(views, ...(p.suggested ? [chip('Trips and busy days', p.suggested, !!s.onlyEvents, async () => { s.onlyEvents = !s.onlyEvents; await fetchMoments(false); render(); }, 'Show only the trips and busy days found, each offered as one event')] : []),
+        spacer(), el('span', 'muted', 'Make an event or send to the family folder per moment; Same as before repeats your last choice on the next one.')); }
       else tools.prepend(views);
     }
     const notes = [...(p.notes || []), ...(p.stats.left ? [`${p.stats.left} other files stay where they are (not photos or videos).`] : [])];
@@ -1013,14 +1016,17 @@
       s.manchor = c.id; momentsTick(ids, box.checked); };
     const main = el('div');
     main.append(el('h3', null, `${momentTitle(c)} · ${c.photos.toLocaleString()} photo${c.photos === 1 ? '' : 's'}`),
-      el('div', 'muted', 'from ' + c.from.map(f => f === '_inbox' ? 'the inbox' : f).join(', ')));
+      ...(c.suggest ? [el('div', 'where', `${c.suggest.kind === 'trip' ? 'Trip' : 'Busy day'} · ${c.suggest.where}`)] : []),
+      el('div', 'muted', 'from ' + c.from.map(f => f === '_inbox' ? 'the inbox' : f === 'library' ? 'the library' : f).join(', ')));
     c.to.forEach(([d, n]) => main.append(el('div', 'where', '→ ' + d + (c.to.length > 1 ? ` (${n})` : ''))));
     c.also.forEach(([d, n]) => main.append(el('div', 'also', '+ copy in ' + d + (c.also.length > 1 || n < c.photos ? ` (${n})` : ''))));
     const strip = el('div', 'strip');
     c.sample.forEach(src => strip.append(thumb(src, () => openViewer([{ path: src, label: '' }], src.split('/').pop()), { w: 160 })));
     if (c.photos > c.sample.length) strip.append(blank('+' + (c.photos - c.sample.length).toLocaleString()));
     const acts = el('div', 'acts'), btn = (label, title, fn, cls = 'btn small quiet') => { const b = el('button', cls, label); b.type = 'button'; b.title = title; b.onclick = fn; acts.append(b); return b; };
-    btn('Make an event…', `Name a folder in ${c.event_in} for these photos`, () => sendToFolder({ moment: c, at: c.event_in.split('/'), name: true }));
+    if (c.suggest && c.event) { btn('Rename…', 'Give this event another name', () => nameEvent(c)); btn('Keep loose', 'No event: photos from the inbox are filed by month, photos already filed stay where they are', () => eventSave(c, { loose: true })); }
+    else if (c.suggest) btn(`Make it an event: ${c.suggest.name}…`, 'Gather these photos into one event folder; you can change the name', () => nameEvent(c));
+    else btn('Make an event…', `Name a folder in ${c.event_in} for these photos`, () => sendToFolder({ moment: c, at: c.event_in.split('/'), name: true }));
     btn('Family folder…', 'Send these to the family folder, or keep them here and copy them there too', () => sendToFolder({ moment: c, at: ['_family'] }));
     if (s.last && s.last.card !== c.id) btn('Same as before: ' + s.last.steps.map(stepLabel).join(', '), 'Make the same choices as for the moment you last changed', () => repeatSteps(c));
     if (c.custom) btn('Back to the sorter’s choice', 'Undo the folder choices for this moment', () => momentSave(c, '', false, false));
@@ -1030,6 +1036,20 @@
     if (replace && old) old.replaceWith(card); else sortUI.body.append(card);
     sortUI.cards.set(c.id, card);
   }
+  // A trip or a busy day: one event folder, YYYY_MM_Name. Ticked or not, the whole moment follows.
+  async function eventSave(c, event) {
+    try { await api('/plans/' + state.sort.plan.id, { method: 'PATCH', body: { event: { moment: c.id, ...event } } }); await redrawMoments([c.id]); } catch (e) { fail(e); }
+  }
+  function nameEvent(c) {
+    dlg.replaceChildren(el('h2', null, c.event ? 'Rename this event' : 'Make this an event'));
+    const lead = el('p', 'muted', `${c.photos.toLocaleString()} photo${c.photos === 1 ? '' : 's'}, ${momentTitle(c)}. The folder is made in ${c.event_in} and always starts with the year and month, so events sort by date; type only the name if you like. Nothing moves until you apply.`); lead.style.margin = '0 0 14px';
+    const name = el('input', 'field'); name.value = c.suggest.name; name.setAttribute('aria-label', 'Event name'); name.autocomplete = 'off'; name.spellcheck = false; name.style.width = '100%';
+    const row = el('div', 'row'); row.style.cssText = 'justify-content:flex-end;margin-top:18px';
+    const cancel = el('button', 'btn quiet', 'Cancel'), go = el('button', 'btn primary', c.event ? 'Rename' : 'Make the event');
+    const save = async () => { if (!name.value.trim()) return name.focus(); dlg.close(); await eventSave(c, { name: name.value.trim() }); };
+    cancel.onclick = () => dlg.close(); go.onclick = save; name.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); save(); } };
+    row.append(cancel, go); dlg.append(lead, name, row); dlg.showModal(); name.focus(); name.select();
+  }
   async function moreMoments() {
     const s = state.sort; if (s.loading || s.moments.length >= s.mtotal) return;
     s.loading = true; try { (await fetchMoments(true)).forEach(c => addMoment(c)); } finally { s.loading = false; }
@@ -1037,7 +1057,7 @@
   async function redrawMoments(ids) {               // only the cards that changed, in place: nothing else moves
     const s = state.sort; await refreshPlan(s);
     if (ids.length > 5) {                            // a range: one fetch for all the cards already loaded
-      const page = await api(`/plans/${s.plan.id}/moments?` + qs({ offset: 0, limit: Math.min(100, Math.max(30, s.moments.length)) }));
+      const page = await api(`/plans/${s.plan.id}/moments?` + momentQuery({ offset: 0, limit: Math.min(100, Math.max(30, s.moments.length)) }));
       s.mtotal = page.total; s.moments = page.moments; s.moments.forEach(c => addMoment(c, true)); paintSort(); return;
     }
     for (const id of ids) {
@@ -1069,7 +1089,7 @@
     const s = state.sort, p = s.plan, u = sortUI, f = s.filter; if (!u) return;
     const none = { kind: '', pair: false, video: false };
     const defs = [{ label: 'All', n: p.moves, on: !f.kind && !f.pair && !f.video, set: none }]
-      .concat(Object.entries(p.stats.kinds).sort((a, b) => b[1] - a[1]).map(([k, n]) => ({ label: KIND_LABEL[k] || k, n, on: f.kind === k && !f.pair && !f.video, set: { ...none, kind: k } })));
+      .concat(Object.entries(p.stats.kinds).filter(([k]) => k !== 'stay').sort((a, b) => b[1] - a[1]).map(([k, n]) => ({ label: KIND_LABEL[k] || k, n, on: f.kind === k && !f.pair && !f.video, set: { ...none, kind: k } })));
     if (p.videos) defs.push({ label: 'Videos', n: p.videos, on: f.video, set: { ...none, video: true }, hint: 'Videos filed on their own. A Live Photo’s clip is not one.' });
     if (p.stats.pairs) defs.push({ label: 'Live photos', n: p.stats.pairs, on: f.pair, set: { ...none, pair: true }, hint: 'A still and its clip, which move together' });
     const tickedChip = chip('Ticked', p.selected, f.ticked, async () => { f.ticked = !f.ticked; await reloadRows(); }, 'Show only what you have ticked, to check it or untick something');
@@ -1160,7 +1180,7 @@
     const s = state.sort;
     if (s.view === 'moments' && s.plan.stats.moments) {
       await refreshPlan(s);
-      const page = await api(`/plans/${s.plan.id}/moments?` + qs({ offset: 0, limit: Math.min(100, Math.max(30, s.moments.length)) }));
+      const page = await api(`/plans/${s.plan.id}/moments?` + momentQuery({ offset: 0, limit: Math.min(100, Math.max(30, s.moments.length)) }));
       s.mtotal = page.total; s.moments = page.moments;
     } else {
       s.rows = s.rows.filter(m => !m.selected); s.anchor = null;

@@ -83,6 +83,12 @@ file Immich trashed) just before it is removed; deletions cannot be undone. A Li
 as one. The Immich containers mount the media folder read-only; Photo Jobs is
 the only thing that moves files in it.
 
+**What Immich is for.** Immich scans only `library/`, and the library is for trips, people and
+events. Photo Jobs offers screenshots, screen recordings and saved pictures for `_other/` beside
+it, and offers each trip (photos taken away from the usual places) as one event folder,
+`library/YYYY/MM/YYYY_MM_Place`, named offline from the photos' GPS. *Scan inbox + library* does
+the same for photos already filed. Rules and thresholds: `apps/photo-jobs/README.md`.
+
 **The family folder.** The shared folder `/volume1/media` (the family's photos,
 seen in UGOS Files; no Immich) is mounted into Photo Jobs as `_family` inside
 the media folder. Only the photo-jobs container has that mount, so Immich never

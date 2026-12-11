@@ -113,7 +113,7 @@ class Jobs:
 
     def summary(self, plan):
         out = {k: v for k, v in plan.items() if k not in ('moves', 'groups', 'left', 'items')}
-        out['moves'] = len(plan['moves']) - len(plan.get('pending', ())) if plan['kind'] == 'sort' else None
+        out['moves'] = sum(1 for m in plan['moves'] if m['kind'] != 'stay') - len(plan.get('pending', ())) if plan['kind'] == 'sort' else None
         out['pending'] = len(plan.get('pending', ()))
         out['copies'] = sum(1 for m in plan['moves'] if m.get('also')) if plan['kind'] == 'sort' else None
         out['groups'] = len(plan['groups']) if plan['kind'] == 'duplicates' else None
@@ -207,7 +207,7 @@ class Jobs:
             if not old['kind'].startswith('plan-') or old.get('resumed') or kind not in ('sort', 'duplicates', 'immich'):
                 continue
             try:
-                job = self.start_plan(kind, resumed=old['id'])
+                job = self.start_plan(kind, resumed=old['id'], library=bool(old.get('library')))
             except (ValueError, Busy):
                 continue      # Immich is not connected any more, say
             old['resumed_by'] = job['id']
@@ -215,7 +215,7 @@ class Jobs:
         self.interrupted = []
 
     # -- the three things a person does
-    def start_plan(self, kind, resumed=None, full=False):
+    def start_plan(self, kind, resumed=None, full=False, library=False):
         if kind not in ('sort', 'duplicates', 'immich'):
             raise ValueError(f'unknown plan kind {kind}')
         if kind == 'immich' and not (self.immich and self.immich.configured):
@@ -234,7 +234,7 @@ class Jobs:
                 plan = core.plan_duplicates(self.cfg, progress, checkpoint=lambda p: keep(p, True), full=full)
             else:
                 unzipped = unzip.unpack_all(self.cfg, progress) if kind == 'sort' else []     # zips dropped in the inbox open first
-                plan = (core.plan_sort(self.cfg, progress) if kind == 'sort' else core.plan_immich(self.cfg, self.immich, progress))
+                plan = (core.plan_sort(self.cfg, progress, library=library) if kind == 'sort' else core.plan_immich(self.cfg, self.immich, progress))
                 if unzipped:
                     plan['unzipped'] = unzipped
                     plan['notes'] = [*unzip.notes(unzipped), *plan.get('notes', [])]
@@ -242,7 +242,7 @@ class Jobs:
             self._supersede(kind, plan_id)
             return {'plan': plan_id}
 
-        return self.start('plan-' + kind, work, plan=plan_id, **({'resumed': resumed} if resumed else {}))
+        return self.start('plan-' + kind, work, plan=plan_id, **({'resumed': resumed} if resumed else {}), **({'library': True} if library else {}))
 
     def _in_library(self, rel):
         lib = self.cfg.library
