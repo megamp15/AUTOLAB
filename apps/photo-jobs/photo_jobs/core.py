@@ -64,7 +64,7 @@ from . import pairs as live_photos
 from . import suggest
 
 MEDIA = {'.jpg', '.jpeg', '.heic', '.heif', '.png', '.gif', '.webp', '.tif', '.tiff', '.dng',
-         '.raw', '.cr2', '.cr3', '.nef', '.arw', '.orf', '.rw2', '.mov', '.mp4', '.m4v',
+         '.raw', '.cr2', '.cr3', '.nef', '.arw', '.orf', '.rw2', '.mov', '.qt', '.mp4', '.m4v',
          '.avi', '.mkv', '.3gp', '.mts', '.m2ts'}
 DATE_TAGS = ['DateTimeOriginal', 'SubSecDateTimeOriginal', 'CreationDate', 'CreateDate',
              'MediaCreateDate', 'TrackCreateDate', 'ContentCreateDate']
@@ -479,8 +479,8 @@ class SortPlanner:
                 dests = [self.drop_duplicate(m, d, group) for m, d in zip(members, dups)]
             else:   # new, or a pair with a half that is new: the pair is never split
                 month = months.get(p) or next((months[m] for m in members if m in months), None)
-                stem = os.path.splitext(os.path.basename(p))[0]
-                exts = [os.path.splitext(m)[1] for m in members]
+                stem = live_photos.filed(os.path.basename(p))[0]
+                exts = [live_photos.filed(m)[1] for m in members]     # Amazon's IMG_1.mov.qt is filed as IMG_1.mov
                 if month:
                     y, mo = month.split('-')
                     folder, why, kind = os.path.join(self.cfg.lib, y, mo), f'recorded {month}', 'sorted'
@@ -608,8 +608,8 @@ class SortPlanner:
             group = f'pair:{cfg.rel(p)}' if len(members) > 1 else None
             first = len(self.moves)
             if kind:
-                stem = os.path.splitext(os.path.basename(p))[0]
-                dests = self.free_set(folder, stem, [os.path.splitext(m)[1] for m in members])
+                stem = live_photos.filed(os.path.basename(p))[0]
+                dests = self.free_set(folder, stem, [live_photos.filed(m)[1] for m in members])
                 for m, dest in zip(members, dests):
                     self.move(m, dest, why, kind, group)
                     for sc in (m + '.xmp', os.path.splitext(m)[0] + '.xmp'):
@@ -1301,7 +1301,7 @@ def send_to_folder(cfg, plan, ids, folder, copy=False):
                 names = {}
                 for m in unit:
                     if m['src'] not in of:
-                        stem, ext = os.path.splitext(os.path.basename(m['src']))
+                        stem, ext = live_photos.filed(os.path.basename(m['src']))
                         names[m['src']] = f'{folder}/{stem}{"_%d" % n if n else ""}{ext}'
                 for m in unit:
                     if m['src'] in of:

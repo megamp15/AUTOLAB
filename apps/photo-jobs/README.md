@@ -86,7 +86,7 @@ Where things are put decides what happens to them:
 - Photos with no recording time go to `_no_date/`; copies of photos already filed go to `_duplicates/` beside the kept copy.
 - `_family/` is the family's shared folder (`/volume1/media` on the NAS), mounted here so photos can be sent to it, or copied to it for photos that belong in both. Immich does not see it, and empty-folder clean-up leaves it alone. Duplicate scans compare each side on its own: a photo with one copy in your folders and one in `_family` is in both on purpose and only counted ("in both folders"); extra copies inside `_family` are filed under `_family/_duplicates/` (the "Family folder" filter shows them).
 - `_trash/` is where anything you or the tool decide to get rid of waits: it holds the same folder path it came from, so you can see where each file was. Photo Jobs never empties it. Look through it and delete from the file manager when you are sure; Undo in History puts files back. It is left out of duplicate scans.
-- A **Live Photo** (a HEIC/JPEG and the MOV beside it with the same name) is one photo: dated by the still, named alike, a duplicate only when both halves are, and ticked or unticked together. See `photo_jobs/pairs.py`.
+- A **Live Photo** (a HEIC/JPEG and the MOV beside it with the same name) is one photo: dated by the still, named alike, a duplicate only when both halves are, and ticked or unticked together. See `photo_jobs/pairs.py`. Amazon Photos downloads the clip as `IMG_1.mov.qt`: that pairs the same way and is filed as `IMG_1.mov`, the name Immich reads (a video named `.qt` on its own is filed as `.mov` too; Undo gives the old name back).
 
 ## Zip files in the inbox
 

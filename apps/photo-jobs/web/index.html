@@ -869,8 +869,8 @@
   async function refreshPlan(side) { side.plan = await api('/plans/' + side.plan.id); }
 
   // ---- seeing the photos ---------------------------------------------------------------------------
-  const MEDIA_EXT = /\.(jpe?g|heic|heif|png|gif|webp|tiff?|dng|raw|cr2|cr3|nef|arw|orf|rw2|mov|mp4|m4v|avi|mkv|3gp|mts|m2ts)$/i;
-  const VIDEO_EXT = /\.(mov|mp4|m4v|avi|mkv|3gp|mts|m2ts)$/i;
+  const MEDIA_EXT = /\.(jpe?g|heic|heif|png|gif|webp|tiff?|dng|raw|cr2|cr3|nef|arw|orf|rw2|mov|qt|mp4|m4v|avi|mkv|3gp|mts|m2ts)$/i;
+  const VIDEO_EXT = /\.(mov|qt|mp4|m4v|avi|mkv|3gp|mts|m2ts)$/i;
   const qs = o => new URLSearchParams(o).toString();
   const blank = (text, cls) => el('span', 'thumb blank ' + (cls || ''), text);
   // A small picture of a file; clicking it calls onopen. A video or a folder gets a label instead.

@@ -4,11 +4,30 @@ The two files are one photo. They must be dated together, named alike and filed 
 Immich shows a still with no motion and cleanup can leave a clip with nothing to play against.
 The link is the folder and the name apart from its extension, which is how Apple exports them;
 a pair whose halves were renamed apart is no longer recognisable and is treated as two files.
+
+Amazon Photos downloads the clip as IMG_1234.mov.qt beside IMG_1234.heic. That is the same pair:
+`.mov.qt` (and a bare `.qt`) is a clip's extension here, and it is filed as `.mov`, the name
+Immich and every player know it by.
 """
 import os
 
 STILLS = ('.heic', '.heif', '.jpg', '.jpeg')
-CLIPS = ('.mov',)
+CLIPS = ('.mov', '.mov.qt', '.qt')
+
+
+def split(path):
+    """(everything before the extension, the extension) like os.path.splitext, with Amazon's
+    `.mov.qt` as one extension: IMG_1.mov.qt -> ('IMG_1', '.mov.qt')."""
+    stem, ext = os.path.splitext(path)
+    if ext.lower() == '.qt' and stem.lower().endswith('.mov'):
+        return stem[:-4], stem[-4:] + ext
+    return stem, ext
+
+
+def filed(path):
+    """(stem, extension) a file is filed under: a QuickTime clip named .qt or .mov.qt becomes .mov."""
+    stem, ext = split(path)
+    return stem, ('.mov' if ext.lower() in ('.qt', '.mov.qt') else ext)
 
 
 def pairs(paths):
@@ -16,12 +35,12 @@ def pairs(paths):
     IMG_1.JPG) is ambiguous, so it pairs with neither."""
     stills = {}
     for p in paths:
-        stem, ext = os.path.splitext(p)
+        stem, ext = split(p)
         if ext.lower() in STILLS:
             stills.setdefault(stem.lower(), []).append(p)
     out = {}
     for p in paths:
-        stem, ext = os.path.splitext(p)
+        stem, ext = split(p)
         if ext.lower() in CLIPS and len(stills.get(stem.lower(), ())) == 1:
             out[p] = stills[stem.lower()][0]
     return out
@@ -31,14 +50,14 @@ def partner(path):
     """The other half of `path` on disk, or None. Matched against the folder's real names, so a
     case-insensitive filesystem cannot make IMG_1.mov and IMG_1.MOV look like two files."""
     folder, name = os.path.split(path)
-    stem, ext = os.path.splitext(name)
+    stem, ext = split(name)
     want = STILLS if ext.lower() in CLIPS else CLIPS if ext.lower() in STILLS else ()
     try:
         names = os.listdir(folder)
     except OSError:
         return None
-    found = [n for n in names if os.path.splitext(n)[0].lower() == stem.lower()
-             and os.path.splitext(n)[1].lower() in want]
+    found = [n for n in names if split(n)[0].lower() == stem.lower()
+             and split(n)[1].lower() in want]
     return os.path.join(folder, found[0]) if len(found) == 1 else None
 
 
@@ -56,14 +75,14 @@ def partners(paths):
             continue
         stems = {}
         for n in names:
-            stem, ext = os.path.splitext(n)
+            stem, ext = split(n)
             stems.setdefault(stem.lower(), []).append(ext.lower())
         index = {}
         for n in names:
-            stem, ext = os.path.splitext(n)
+            stem, ext = split(n)
             index.setdefault((stem.lower(), ext.lower()), []).append(n)
         for path in members:
-            stem, ext = os.path.splitext(os.path.basename(path))
+            stem, ext = split(os.path.basename(path))
             ext = ext.lower()
             want = STILLS if ext in CLIPS else CLIPS if ext in STILLS else ()
             hits = [n for e in want for n in index.get((stem.lower(), e), ())]
