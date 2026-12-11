@@ -14,7 +14,7 @@ import threading
 from . import core
 
 NATIVE = {'.jpg', '.jpeg', '.png', '.gif', '.webp'}
-VIDEO = {'.mov', '.mp4', '.m4v', '.avi', '.mkv', '.3gp', '.mts', '.m2ts'}
+VIDEO = {'.mov', '.qt', '.mp4', '.m4v', '.avi', '.mkv', '.3gp', '.mts', '.m2ts'}
 WIDTHS = (240, 640, 1600)          # the only sizes made, so the cache stays small
 _slots = threading.BoundedSemaphore(3)   # a thumbnail is CPU work; the NAS has other jobs
 

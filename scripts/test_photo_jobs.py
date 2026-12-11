@@ -2487,6 +2487,33 @@ class TripsAndDays(Library):
         self.assertEqual(self.dst('_inbox/phone/B0.JPG'), 'library/2025/05/2025_05_Eid_at_home/B0.JPG')
 
 
+class AmazonClips(Library):
+    """Amazon Photos downloads a Live Photo's clip as IMG.mov.qt: the same pair, filed as .mov."""
+
+    def test_a_mov_qt_clip_pairs_with_its_still_and_is_filed_as_mov(self):
+        self.put('_inbox/amazon/2026-10-04_07-25-36_255.heic', 'still', '2026-10')
+        self.put('_inbox/amazon/2026-10-04_07-25-36_255.mov.qt', 'clip')            # the clip has no date of its own
+        self.put('_inbox/amazon/holiday.mov.qt', 'a video on its own', '2026-10')
+        plan, run = self.sort()
+        self.assertEqual({m['src']: m['dst'] for m in plan['moves']},
+                         {'_inbox/amazon/2026-10-04_07-25-36_255.heic': 'library/2026/10/2026-10-04_07-25-36_255.heic',
+                          '_inbox/amazon/2026-10-04_07-25-36_255.mov.qt': 'library/2026/10/2026-10-04_07-25-36_255.mov',
+                          '_inbox/amazon/holiday.mov.qt': 'library/2026/10/holiday.mov'})
+        self.assertEqual(plan['stats']['pairs'], 1)
+        self.assertEqual(len({m['group'] for m in plan['moves'] if 'heic' in m['src'] or '255.mov' in m['src']}), 1)
+        core.undo_run(self.cfg, run)
+        self.assertIn('_inbox/amazon/2026-10-04_07-25-36_255.mov.qt', self.tree())  # undo gives it its own name back
+
+    def test_split_and_partner_know_the_double_extension(self):
+        self.assertEqual(pairs.split('/a/IMG_1.mov.qt'), ('/a/IMG_1', '.mov.qt'))
+        self.assertEqual(pairs.split('/a/IMG_1.HEIC'), ('/a/IMG_1', '.HEIC'))
+        self.assertEqual(pairs.filed('clip.qt'), ('clip', '.mov'))
+        self.put('x/IMG_1.heic', 'a')
+        self.put('x/IMG_1.mov.qt', 'b')
+        self.assertEqual(pairs.partner(str(self.root / 'x/IMG_1.heic')), str(self.root / 'x/IMG_1.mov.qt'))
+        self.assertEqual(pairs.partners([str(self.root / 'x/IMG_1.mov.qt')]), {str(self.root / 'x/IMG_1.mov.qt'): str(self.root / 'x/IMG_1.heic')})
+
+
 class Pairs(unittest.TestCase):
     def test_pairing_is_by_folder_and_name(self):
         self.assertEqual(pairs.pairs(['/a/IMG_1.HEIC', '/a/IMG_1.MOV', '/b/IMG_1.MOV', '/a/IMG_2.MOV']),
