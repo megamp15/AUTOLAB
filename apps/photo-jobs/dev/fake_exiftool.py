@@ -2,7 +2,8 @@
 """A stand-in for exiftool, for tests and the local demo.
 
 FAKE_DATES is a JSON file of {path relative to ROOT: "YYYY-MM" or a full "YYYY:MM:DD HH:MM:SS"}.
-FAKE_META is a JSON file of {path: {"lat", "lon", "alt", "desc"}} (created on first write).
+FAKE_META is a JSON file of {path: {"lat", "lon", "alt", "desc"}} (created on first write); "w", "h",
+"model" ("" for no camera) and "comment" say what the file looks like.
 Anything not in them has no date / location / description. It understands the calls photo-jobs makes:
   exiftool -json [-n] ... <paths>      read dates (and width, height, camera, location, description)
   exiftool -Tag=value ... <path>       write (a date, GPS, a description); an empty value removes the tag
@@ -87,6 +88,10 @@ for p in paths:
     if 'desc' in m:
         row['ImageDescription'] = m['desc']
     if looks or raw:
-        row.update(ImageWidth=160, ImageHeight=120, Model='Demo camera')
+        row.update(ImageWidth=m.get('w', 160), ImageHeight=m.get('h', 120), Model=m.get('model', 'Demo camera'))
+        if not row['Model']:                    # "model": "" is a file no camera made: a screenshot, a saved picture
+            del row['Model']
+        if 'comment' in m:
+            row['UserComment'] = m['comment']
     out.append(row)
 print(json.dumps(out))
