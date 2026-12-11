@@ -455,7 +455,7 @@ autolab_services_paradigm_tunnel_token: ""
 # that changes it, like every other pin here. Empty is refused rather than
 # guessed, so the service cannot be enabled before the first publish.
 autolab_services_cosmos_registry: "registry.lab.pmahir.space"
-autolab_services_cosmos_image_tag: "ad55d8b6ef7a3bf1044e6aadc8be868e099db580-48897238251-1"
+autolab_services_cosmos_image_tag: "8c4b896ce3ebc1a27b42b0beeab026b4f8f93442-48901029445-1"
 # Novaflix. Our own app, built by app-publish.yml from its repository and
 # pulled from the lab's registry (docs/gitops/own-apps.md). The tag is pinned
 # by app-release.yml in a pull request, like every other pin here. Empty is
