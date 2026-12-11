@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Exercise the collector functions without contacting a real lab."""
 import ast
+import io
 import sys
 import datetime as dt
 import json
@@ -17,7 +18,7 @@ from unittest.mock import patch, mock_open
 SOURCE = Path(__file__).resolve().parents[1] / 'builders/ansible/roles/observability-stack/templates/autolab-obs-digest.py.j2'
 sys.path.insert(0, str(SOURCE.parents[1] / 'files'))
 TREE = ast.parse(SOURCE.read_text())
-FUNCTIONS = ast.Module(body=[n for n in TREE.body if isinstance(n, ast.FunctionDef) and n.name in ('operations', 'link_access', 'probe', 'write_metrics', 'complete_snapshots', 'telemetry')], type_ignores=[])
+FUNCTIONS = ast.Module(body=[n for n in TREE.body if isinstance(n, ast.FunctionDef) and n.name in ('operations', 'link_access', 'probe', 'write_metrics', 'guests_on', 'excluded_on', 'complete_snapshots', 'telemetry')], type_ignores=[])
 
 
 class HomepageOperationsTest(unittest.TestCase):
@@ -67,23 +68,58 @@ class HomepageOperationsTest(unittest.TestCase):
         self.assertIn('telemetry: OSError', result['errors'])
         self.assertEqual(len(result['nodes']), 2)
 
-    def test_in_progress_snapshot_does_not_clear_missing_backup_metrics(self):
+    def test_unreachable_node_and_in_progress_snapshot_do_not_hide_backup_age(self):
+        def pve(node, endpoint):
+            if node['name'] == 'offline':
+                raise urllib.error.URLError('timed out')
+            if endpoint == '/cluster/backup':
+                return [{'exclude': '104'}]
+            return [
+                {'name': 'probe', 'vmid': 100, 'type': 'qemu', 'tags': 'autolab'},
+                {'name': 'ark', 'vmid': 104, 'type': 'qemu', 'tags': 'autolab'},
+            ]
+
         self.scope.update({
-            'guests_everywhere': lambda: [({}, {'name':'probe', 'vmid':100})],
-            'excluded_everywhere': lambda: set(),
+            'pve': pve, 'sys': sys,
             'PBS_DATASTORES': ['store'], 'BACKUP_STORAGE':'store',
             'NOW': dt.datetime.fromtimestamp(200000, dt.timezone.utc),
-            'pbs': lambda path: [
+            'pbs': lambda path, timeout: [
                 {'backup-id':'100', 'backup-time':100000, 'size':4096},
                 {'backup-id':'100', 'backup-time':199999, 'size':None},
             ],
         })
         writer = mock_open()
-        with patch('builtins.open', writer), patch.object(self.scope['os'], 'makedirs'), patch.object(self.scope['os'], 'replace'):
+        stderr = io.StringIO()
+        with (
+            patch('builtins.open', writer),
+            patch.object(self.scope['os'], 'makedirs'),
+            patch.object(self.scope['os'], 'replace'),
+            patch.object(sys, 'stderr', stderr),
+        ):
             self.scope['write_metrics']()
+        self.assertIn('offline unavailable', stderr.getvalue())
         output = ''.join(call.args[0] for call in writer().write.call_args_list)
         self.assertIn('autolab_backup_last_seconds{name="probe",vmid="100"} 100000', output)
         self.assertNotIn('199999', output)
+        self.assertIn('autolab_backup_excluded{name="ark",vmid="104"} 1', output)
+        self.assertIn('autolab_backup_collector_timestamp_seconds 200000', output)
+
+    def test_total_collection_failure_leaves_metrics_untouched(self):
+        self.scope.update({'sys': sys, 'PBS_DATASTORES': ['store']})
+        for source, error in [('pve', RuntimeError), ('pbs', urllib.error.URLError)]:
+            with self.subTest(source=source):
+                self.scope.update({'pve': lambda node, endpoint: []})
+                with (
+                    patch.dict(self.scope),
+                    patch.object(self.scope['os'], 'replace') as replace,
+                    patch.object(sys, 'stderr', io.StringIO()),
+                ):
+                    def unavailable(*args, **kwargs):
+                        raise urllib.error.URLError('timed out')
+                    self.scope[source] = unavailable
+                    with self.assertRaises(error):
+                        self.scope['write_metrics']()
+                replace.assert_not_called()
 
     def test_auth_proxy_response_does_not_hide_an_unhealthy_backend(self):
         check = {'type': 'docker', 'target': 'services-dockhand-1', 'url': 'http://jwst:9000/'}
