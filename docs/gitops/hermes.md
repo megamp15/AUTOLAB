@@ -282,6 +282,71 @@ Hermes's long-term memory provider is [Hindsight](hindsight.md), on the internal
 from `mahir`. The plugin is installed and configured by hand once; the steps are in
 [hindsight](hindsight.md#connecting-the-agents).
 
+## Profiles
+
+One Hermes can hold several agents. Each *profile* has its own system prompt, tools, keys,
+skills, scheduled jobs and history, in `data/profiles/<name>/`. The one gateway serves them
+all (`gateway.multiplex_profiles: true`), so a profile needs no container of its own. Logins
+(the ChatGPT subscription) are shared with the default profile unless a profile signs in itself.
+
+| Profile | For | Tools | Jobs |
+|---|---|---|---|
+| `default` | the owner's chat agent: WhatsApp, the vault, COSMOS, Sure | everything in "Context" | none scheduled |
+| `feed` | writes the COSMOS news feed every six hours | COSMOS `feed_pending`, `feed_post` | `feed` |
+
+Why a job gets its own profile: an agent sends its whole conversation again on every step, so
+a run costs the fixed text times the number of steps. In the default profile the fixed text is
+about 15,000 tokens (the chat agent's system prompt and 24 tool definitions). The feed job
+there took 18 to 48 steps and about 1 million tokens a run; in its own profile, 5 steps and
+49,000 tokens (measured 2026-12-11).
+
+What each file in a profile does:
+
+| File | What it sets |
+|---|---|
+| `SOUL.md` | the system prompt, sent on every model call. Keep it to a few sentences |
+| `config.yaml` | the model order, which tools a scheduled run gets (`platform_toolsets.cron`), which tools of an MCP server it sees (`mcp_servers.<name>.tools.include`) |
+| `.env` | the keys this profile may use, and no others |
+| `skills/`, `scripts/` | its own copies; it does not see the default profile's |
+| `cron/` | its jobs (`hermes -p <name> cron list`) and `usage_audit.jsonl`, one line of token counts per run |
+| `state.db` | its sessions and messages |
+
+A scheduled profile's `config.yaml`, in full:
+
+```yaml
+model:
+  provider: opencode-go
+  default: deepseek-v4.1-flash
+fallback_providers:
+  - provider: openai-codex
+    model: gpt-6-luna
+cron:
+  model: deepseek-v4.1-flash
+  model_provider: opencode-go
+agent:
+  reasoning_effort: low
+platform_toolsets:
+  cron: [cosmos]
+mcp_servers:
+  cosmos:
+    url: "http://cosmos-api:3000/mcp?agent=hermes"
+    headers:
+      Authorization: "Bearer ${COSMOS_MCP_TOKEN}"
+    tools:
+      include: [feed_pending, feed_post]
+```
+
+Things that are not obvious:
+
+- Hermes lists an MCP server's tools when the gateway starts. A tool released later is not
+  offered to the default profile until Hermes restarts.
+- The API serves the default profile's jobs at `/api/jobs` and another profile's at
+  `/p/<name>/api/jobs`, which answers only when that profile's `.env` holds `API_SERVER_KEY`.
+  COSMOS reads the profiles named in its `COSMOS_HERMES_PROFILES`.
+- A job with its own `--model` or `--provider` never uses `fallback_providers`.
+
+Making one: the `hermes-profile` skill.
+
 ## Later
 
 - Karakeep's MCP server, under `mcp_servers:` in `config.yaml`.
