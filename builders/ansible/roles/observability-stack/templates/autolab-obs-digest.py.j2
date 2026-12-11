@@ -80,25 +80,26 @@ def vzdump_tasks(node, limit, completed=True):
     return [task for task in tasks if task.get("endtime")] if completed else tasks
 
 
-def pbs(path):
+def pbs(path, timeout=20):
     # Self-signed, so pin the SHA-256 fingerprint the pbs role reported
     # rather than trusting anything that answers on that port.
     host, port = urllib.parse.urlparse(PBS_URL).netloc.rsplit(":", 1)
     ctx = ssl.create_default_context()
     ctx.check_hostname = False
     ctx.verify_mode = ssl.CERT_NONE
-    der = ssl.PEM_cert_to_DER_cert(ssl.get_server_certificate((host, int(port))))
+    der = ssl.PEM_cert_to_DER_cert(ssl.get_server_certificate((host, int(port)), timeout=20))
     seen = ":".join(f"{b:02x}" for b in hashlib.sha256(der).digest())
     if PBS_FINGERPRINT and seen != PBS_FINGERPRINT:
         raise RuntimeError(f"PBS certificate fingerprint {seen[:23]}… does not match the pinned one")
-    return get(f"{PBS_URL}/api2/json{path}", {"Authorization": PBS_AUTH}, ctx)["data"]
+    return get(f"{PBS_URL}/api2/json{path}", {"Authorization": PBS_AUTH}, ctx, timeout)["data"]
 
 
 def complete_snapshots(store):
     # PBS lists directories for active/incomplete backups too. Size is absent
     # when it cannot load their completed manifest. Counting the directory's
     # timestamp would clear a missing-backup alert before any backup succeeds.
-    snapshots = pbs(f"/admin/datastore/{store}/snapshots?backup-type=vm")
+    # Listing completed manifests can take longer during concurrent NFS backups.
+    snapshots = pbs(f"/admin/datastore/{store}/snapshots?backup-type=vm", timeout=90)
     return [snapshot for snapshot in snapshots if snapshot.get("size") is not None]
 
 

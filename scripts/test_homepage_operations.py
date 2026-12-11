@@ -83,7 +83,7 @@ class HomepageOperationsTest(unittest.TestCase):
             'pve': pve, 'sys': sys,
             'PBS_DATASTORES': ['store'], 'BACKUP_STORAGE':'store',
             'NOW': dt.datetime.fromtimestamp(200000, dt.timezone.utc),
-            'pbs': lambda path: [
+            'pbs': lambda path, timeout: [
                 {'backup-id':'100', 'backup-time':100000, 'size':4096},
                 {'backup-id':'100', 'backup-time':199999, 'size':None},
             ],
@@ -114,7 +114,7 @@ class HomepageOperationsTest(unittest.TestCase):
                     patch.object(self.scope['os'], 'replace') as replace,
                     patch.object(sys, 'stderr', io.StringIO()),
                 ):
-                    def unavailable(*args):
+                    def unavailable(*args, **kwargs):
                         raise urllib.error.URLError('timed out')
                     self.scope[source] = unavailable
                     with self.assertRaises(error):
