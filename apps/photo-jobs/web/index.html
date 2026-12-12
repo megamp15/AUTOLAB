@@ -290,7 +290,8 @@
           <button type="button" class="btn quiet" data-tab="meta">Find &amp; edit</button>
           <button type="button" class="btn quiet" data-tab="albums">Albums</button>
           <button type="button" class="btn quiet" data-tab="immich">Immich trash</button>
-          <button type="button" class="btn quiet" id="opening-toggle" title="The telescope shown once when Photo Jobs opens"></button>
+          <button type="button" class="btn quiet" id="opening-play" title="Play the telescope opening now">Play opening</button>
+          <button type="button" class="btn quiet" id="opening-toggle" title="Whether the telescope plays when Photo Jobs opens (once per browser session)"></button>
         </div>
       </details>
       <button id="flip" type="button" aria-label="Switch theme"></button>
@@ -2457,99 +2458,136 @@
   }
 
   // ---- the black hole: the design's own code, calmer, behind the work --------------------------------
-  // ---- the opening: a telescope in characters, and the view through its lens is the app ----------------
-  // In the manner of COSMOS's opening, with its own subject. Three stages, named at the bottom left:
-  //   ALIGNING   the telescope prints in, line by line, under a sky of stars
-  //   FOCUSING   one row per thing the page needs, printed as each really answers
-  //   EXPOSING   we go through the big lens: a circle opens from it until the gallery fills the screen
-  // Enter, Space, Escape or a click skips it. It plays once per browser session, never under
-  // reduce motion (a still telescope and the rows, then the page), and Tools can turn it off.
-  const SCOPE = String.raw`
-                                    _..._
-                                 .-'     '-.
-                              .-'   @@@@@   \
-                           .-'      @@@@@   /
-                        .-'               .-'
-                     .-'               .-'
-                  .-'               .-'
-          ___  .-'               .-'
-         |   |'               .-'
-         |___|             .-'
-            '-.         .-'
-               '-.   .-'
-                  '-:
-                   /|\
-                  / | \
-                 /  |  \
-                /   |   \
-               /    |    \
-              '     '     '`.split('\n').slice(1);
+  // ---- the opening: the Webb telescope in characters; its mirror's centre opens onto the gallery -------
+  // In the manner of COSMOS's opening, with its own subject. Every frame is computed, cell by cell, so the
+  // telescope is alive from the first one: it turns slowly, light runs across the gold mirror, the stars drift.
+  //   DEPLOY       the sunshield spreads, the 18 mirror segments come out one at a time (the side wings
+  //                last, as on the real one), the three booms swing the small mirror into place
+  //   PHASING      one row per thing the page needs, timed for real; segments are noise until they are
+  //                "phased", and a share of them settles as each row answers
+  //   FIRST LIGHT  we fly at the mirror: the hole in its centre grows, six-sided, until it is the screen,
+  //                and what is through it is the gallery itself
+  // Enter, Space, Escape or a click skips it. It plays once per browser session and Tools can turn it off or
+  // play it again. Under reduce motion: one still frame and the rows, then the page.
   const openingOff = () => { try { return localStorage.getItem('photos-opening') === 'off'; } catch (e) { return false; } };
-  function opening() {
-    try { if (openingOff() || sessionStorage.getItem('photos-opened')) return; sessionStorage.setItem('photos-opened', '1'); } catch (e) { /* without storage it plays on each load */ }
+  function opening(force = false) {
+    if ($('.opening')) return;
+    if (!force) { try { if (openingOff() || sessionStorage.getItem('photos-opened')) return; sessionStorage.setItem('photos-opened', '1'); } catch (e) { /* without storage it plays on each load */ } }
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const box = el('div', 'opening'), sky = el('pre', 'opening-sky'), scope = el('pre', 'opening-scope'), log = el('div', 'opening-log'), line = el('p', 'opening-line'), ring = el('div', 'opening-ring');
-    box.setAttribute('role', 'status'); box.setAttribute('aria-label', 'Photo Jobs is opening'); sky.setAttribute('aria-hidden', 'true'); scope.setAttribute('aria-hidden', 'true');
+    const box = el('div', 'opening'), log = el('div', 'opening-log'), line = el('p', 'opening-line');
+    box.setAttribute('role', 'status'); box.setAttribute('aria-label', 'Photo Jobs is opening');
+    const [skyEl, shieldEl, mirrorEl, rigEl] = ['sky', 'shield', 'mirror', 'rig'].map(n => { const p = el('pre', 'opening-layer is-' + n); p.setAttribute('aria-hidden', 'true'); box.append(p); return p; });
     ['tl', 'tr', 'bl', 'br'].forEach(c => box.append(el('span', 'opening-corner is-' + c)));
-    const rows = SCOPE.map(text => { const r = el('div'); r.style.visibility = still ? '' : 'hidden';
-      const at = text.indexOf('@@@@@');
-      if (at < 0) r.textContent = text || ' ';
-      else r.append(text.slice(0, at), el('span', 'opening-lens', scope.querySelector('.opening-lens') ? "'._.'" : '( o )'), text.slice(at + 5));   // the big lens, in white
-      scope.append(r); return r; });
+    const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg'), edge = document.createElementNS(NS, 'polygon');
+    svg.setAttribute('class', 'opening-edge'); svg.setAttribute('aria-hidden', 'true'); svg.append(edge);
+    box.append(log, line); document.body.append(box, svg);
     const stage = name => { line.textContent = name; line.append(el('span')); };
-    box.append(sky, scope, log, line); document.body.append(box, ring);
-    // the sky: sparse stars in a grid of characters; a few change each beat
-    const cols = Math.max(20, Math.floor(innerWidth / 7.3)), lines = Math.max(10, Math.floor(innerHeight / 13.2)), cells = new Array(cols * lines).fill(' ');
-    const star = () => '.·+*'[Math.floor(Math.random() ** 2 * 4)];
-    for (let i = 0; i < cells.length; i++) if (Math.random() < .014) cells[i] = star();
-    const drawSky = () => { let out = ''; for (let y = 0; y < lines; y++) out += cells.slice(y * cols, (y + 1) * cols).join('') + '\n'; sky.textContent = out; };
-    drawSky();
-    const beat = still ? 0 : setInterval(() => { for (let k = 0; k < 14; k++) { const i = Math.floor(Math.random() * cells.length); cells[i] = cells[i] === ' ' ? (Math.random() < .5 ? star() : ' ') : (Math.random() < .5 ? ' ' : star()); } drawSky(); }, 130);
-    let over = false, frame = 0; const timers = [];
-    const finish = () => { if (over) return; over = true; clearInterval(beat); cancelAnimationFrame(frame); timers.forEach(clearTimeout);
-      removeEventListener('keydown', skip, true); box.remove(); ring.remove(); };
+    // the grid of characters every layer shares
+    const probe = el('pre', 'opening-layer'); probe.style.cssText = 'inset:auto;display:inline-block;visibility:hidden'; probe.textContent = 'MMMMMMMMMM\nM'; box.append(probe);
+    const cw = probe.getBoundingClientRect().width / 10, ch = probe.getBoundingClientRect().height / 2; probe.remove();
+    const W = innerWidth, H = innerHeight, cols = Math.ceil(W / cw), lines = Math.ceil(H / ch), N = cols * lines;
+    const cx = W / 2, cy = H * .37, S0 = Math.min(W / 17, H / 14), SQ = Math.sqrt(3), clamp = v => Math.max(0, Math.min(1, v));
+    // the 18 segments: two rings of six-sided mirrors round a missing centre one; the wings (the outer columns) come out last
+    const segs = [];
+    for (let q = -2; q <= 2; q++) for (let r = -2; r <= 2; r++) { const d = Math.max(Math.abs(q), Math.abs(r), Math.abs(q + r)); if (d === 1 || d === 2) segs.push({ q, r, d }); }
+    segs.sort((m, n) => (Math.abs(m.q) === 2) - (Math.abs(n.q) === 2) || m.d - n.d || Math.atan2(SQ * (m.r + m.q / 2), 1.5 * m.q) - Math.atan2(SQ * (n.r + n.q / 2), 1.5 * n.q));
+    const order = new Map(segs.map((g, i) => [g.q + ',' + g.r, i]));
+    const stars = Array.from({ length: Math.round(N * .011) }, () => ({ x: Math.random() * W, y: Math.random() * H, z: .25 + Math.random() * .75, p: Math.random() * 6.28, c: '..·+*'[Math.floor(Math.random() * 5)] }));
+    const RAMP = '=+*#%@', NOISE = '.:;-~+x';
+    const sky = new Array(N), shield = new Array(N), mirror = new Array(N), rig = new Array(N);
+    const text = cells => { let out = ''; for (let j = 0; j < lines; j++) out += cells.slice(j * cols, (j + 1) * cols).join('') + '\n'; return out; };
+    // one frame: t in seconds; how far the shield, the segments and the booms are out; how many segments are phased; the scale; the turn
+    function draw(t, shieldOut, segsOut, rigOut, phased, S, yaw) {
+      sky.fill(' '); shield.fill(' '); mirror.fill(' '); rig.fill(' ');
+      const cosA = Math.cos(yaw);
+      const j0 = Math.max(0, Math.floor((cy - 4.6 * S) / ch)), j1 = Math.min(lines, Math.ceil((cy + 6 * S) / ch));
+      const i0 = Math.max(0, Math.floor((cx - 8.4 * S * cosA) / cw)), i1 = Math.min(cols, Math.ceil((cx + 8.4 * S * cosA) / cw));
+      for (let j = j0; j < j1; j++) {
+        const y = ((j + .5) * ch - cy) / S;
+        for (let i = i0; i < i1; i++) {
+          const x = ((i + .5) * cw - cx) / S / cosA, at = j * cols + i;
+          let fq = x * 2 / 3, fr = -x / 3 + SQ / 3 * y, fs = -fq - fr, q = Math.round(fq), r = Math.round(fr), s3 = Math.round(fs);
+          const dq = Math.abs(q - fq), dr = Math.abs(r - fr), ds = Math.abs(s3 - fs);
+          if (dq > dr && dq > ds) q = -r - s3; else if (dr > ds) r = -q - s3;
+          const d = Math.max(Math.abs(q), Math.abs(r), Math.abs(q + r));
+          if (d === 0) continue;                                    // the hole in the middle: black, and later the way in
+          if (d <= 2) {
+            const k = order.get(q + ',' + r);
+            if (k < segsOut) {
+              const dx = x - 1.5 * q, dy = y - SQ * (r + q / 2), m = Math.max(Math.abs(dy), Math.abs(dy) / 2 + Math.abs(dx) * SQ / 2) / (SQ / 2);
+              if (m < .82) mirror[at] = k >= phased ? NOISE[(i * 7 + j * 13 + Math.floor(t * 14) * (k + 3)) % NOISE.length]
+                : m > .7 ? '+' : RAMP[Math.floor((.5 + .5 * Math.sin(x * 1.15 - y * .7 + t * 1.7 + k * .9)) * (RAMP.length - .01))];
+              continue;
+            }
+          }
+          const f = Math.abs(x) / 8 + Math.abs(y - 4.2) / 1.6;        // the sunshield: a wide kite behind and below, five sheets
+          if (f < 1 && Math.abs(x) < 8 * shieldOut) { const g = f * 5, e = g - Math.floor(g); shield[at] = e > .8 ? (g > 4 ? '=' : '-') : (i + j * 2) % 4 === 0 ? '·' : ' '; }
+        }
+      }
+      if (rigOut > 0) {                                               // three booms from the rim to the small mirror out in front
+        const tipX = cx + Math.sin(yaw) * 5.5 * S, tipY = cy - .15 * S;
+        for (const [ax, ay] of [[-2.7, 2.9], [2.7, 2.9], [0, -4.1]]) {
+          const x0 = cx + ax * cosA * S, y0 = cy + ay * S, x1 = x0 + (tipX - x0) * rigOut, y1 = y0 + (tipY - y0) * rigOut, dx = x1 - x0, dy = y1 - y0;
+          const c = Math.abs(dx) / cw > 2.4 * Math.abs(dy) / ch ? '-' : Math.abs(dy) / ch > 2.4 * Math.abs(dx) / cw ? '|' : dx * dy > 0 ? '\\' : '/', n = Math.ceil(Math.hypot(dx / cw, dy / ch) * 1.5);
+          for (let k = 0; k <= n; k++) { const i = Math.floor((x0 + dx * k / n) / cw), j = Math.floor((y0 + dy * k / n) / ch); if (i >= 0 && i < cols && j >= 0 && j < lines) { rig[j * cols + i] = c; mirror[j * cols + i] = ' '; } }
+        }
+        if (rigOut >= 1) { const i = Math.floor(tipX / cw), j = Math.floor(tipY / ch); if (i > 0 && i < cols - 1 && j >= 0 && j < lines) { const at = j * cols + i; rig[at - 1] = '('; rig[at] = 'O'; rig[at + 1] = ')'; mirror[at - 1] = mirror[at] = mirror[at + 1] = ' '; } }
+      }
+      for (const o of stars) {                                        // the sky drifts the other way, the near stars faster
+        if (Math.sin(t * 1.6 * o.z + o.p) < -.72) continue;
+        const i = Math.floor((((o.x - t * 16 * o.z) % W) + W) % W / cw), j = Math.floor(o.y / ch), at = j * cols + i;
+        if (at < N && mirror[at] === ' ' && shield[at] === ' ' && rig[at] === ' ') sky[at] = o.c;
+      }
+      skyEl.textContent = text(sky); shieldEl.textContent = text(shield); mirrorEl.textContent = text(mirror); rigEl.textContent = text(rig);
+    }
+    let over = false, frame = 0, answered = 0, zoomAt = 0; const timers = [], t0 = performance.now();
+    const finish = () => { if (over) return; over = true; cancelAnimationFrame(frame); timers.forEach(clearTimeout); removeEventListener('keydown', skip, true); box.remove(); svg.remove(); };
     const skip = e => { if (e.type === 'keydown' && !['Enter', ' ', 'Escape'].includes(e.key)) return; e.preventDefault(); e.stopPropagation(); finish(); };
     addEventListener('keydown', skip, true); box.addEventListener('pointerdown', skip);
     const wait = ms => new Promise(done => timers.push(setTimeout(done, ms)));
-    // FOCUSING: what the page needs, each timed for real
-    const began = performance.now();
+    const DEPLOY = 2100, FLY = 1350;
+    let phased = 0, last = t0;
+    const tick = now => {
+      if (over) return;
+      const ms = now - t0, t = ms / 1000, dt = (now - last) / 1000; last = now;
+      phased = Math.min(answered / 4 * 18, phased + dt * 26);
+      let S = S0, yaw = .42 * Math.sin(t * .55 + .6);
+      if (zoomAt) {
+        const k = clamp((now - zoomAt) / FLY), e = k * k;
+        S = S0 * Math.exp(e * 4.6); yaw *= 1 - clamp(k * 2.5);
+        const R = S * .96, c = Math.cos(yaw), pts = [0, 1, 2, 3, 4, 5].map(n => [cx + R * Math.cos(n * Math.PI / 3) * c, cy + R * Math.sin(n * Math.PI / 3)]);
+        const hole = pts.map(([x, y], n) => (n ? 'L' : 'M') + x.toFixed(1) + ' ' + y.toFixed(1)).join('') + 'Z';
+        box.style.clipPath = `path(evenodd, "M0 0H${W}V${H}H0Z${hole}")`;
+        edge.setAttribute('points', pts.map(p => p.map(v => v.toFixed(1)).join(',')).join(' ')); svg.style.display = 'block';
+        if (R * SQ / 2 > Math.hypot(Math.max(cx, W - cx), Math.max(cy, H - cy)) || k >= 1) return finish();
+      }
+      draw(t, clamp(ms / 800), Math.floor(clamp((ms - 350) / 1250) * 18.99), clamp((ms - 1500) / 600), phased, S, yaw);
+      frame = requestAnimationFrame(tick);
+    };
+    // PHASING: what the page needs, each timed for real
     const systems = [['media folder', '/status'], ['saved scans', '/plans'], ['history', '/runs'], ['immich', '/immich']].map(([name, path]) => {
       const row = el('div', 'opening-row'), word = el('b'); row.append(el('span', null, name), el('i'), word); row.style.visibility = 'hidden'; log.append(row);
-      const answer = fetch('/api' + path).then(r => r.ok ? 'ok' : 'no answer', () => 'no answer').then(w => ({ w, ms: Math.round(performance.now() - began) }));
+      const answer = fetch('/api' + path).then(r => r.ok ? 'ok' : 'no answer', () => 'no answer').then(w => ({ w, ms: Math.round(performance.now() - t0) }));
       return { row, word, answer: Promise.race([answer, new Promise(done => timers.push(setTimeout(() => done({ w: 'slow', ms: 2500 }), 2500)))]) };
     });
     (async () => {
-      stage('ALIGNING');
-      if (!still) for (const r of rows) { r.style.visibility = ''; await wait(42); if (over) return; }
-      stage('FOCUSING');
+      stage(still ? 'PHASING' : 'DEPLOY');
+      if (still) draw(1.2, 1, 18, 1, 18, S0, .3); else { frame = requestAnimationFrame(tick); await wait(DEPLOY); if (over) return; stage('PHASING'); }
       for (const s of systems) {
         const a = await s.answer; if (over) return;
         s.word.textContent = a.w === 'ok' ? `ok  ${a.ms} ms` : a.w; if (a.w !== 'ok') s.row.classList.add('is-late');
-        s.row.style.visibility = ''; await wait(still ? 0 : 110); if (over) return;
+        s.row.style.visibility = ''; answered++; await wait(still ? 0 : 230); if (over) return;
       }
-      await wait(still ? 500 : 320); if (over) return;
+      await wait(still ? 600 : 650); if (over) return;
       if (still) return finish();
-      // EXPOSING: the circle opens from the big lens; what is inside it is the page itself
-      stage('EXPOSING'); log.style.visibility = 'hidden';
-      const lens = scope.querySelector('.opening-lens').getBoundingClientRect(), x = lens.left + lens.width / 2, y = lens.bottom;
-      const far = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y)) + 4, t0 = performance.now(), LONG = 1100;
-      const so = scope.getBoundingClientRect(); scope.style.transformOrigin = `${x - so.left}px ${y - so.top}px`;
-      ring.style.left = x + 'px'; ring.style.top = y + 'px'; ring.style.display = 'block';
-      const step = now => {
-        const k = Math.min(1, (now - t0) / LONG), e = k * k * k, r = 6 + e * far;      // slow at first, then it rushes past
-        const mask = `radial-gradient(circle at ${x}px ${y}px, transparent ${r}px, #000 ${r + 1}px)`;
-        box.style.webkitMaskImage = mask; box.style.maskImage = mask;
-        ring.style.width = ring.style.height = 2 * r + 'px';
-        scope.style.transform = `scale(${1 + e * 5})`;
-        if (k < 1 && !over) frame = requestAnimationFrame(step); else finish();
-      };
-      frame = requestAnimationFrame(step);
+      stage('FIRST LIGHT'); log.style.visibility = 'hidden'; zoomAt = performance.now();
     })();
   }
 
   // ---- go ------------------------------------------------------------------------------------------
-  { const t = $('#opening-toggle'), say = () => { t.textContent = 'Opening: ' + (openingOff() ? 'off' : 'on'); }; say();
-    t.onclick = () => { try { localStorage.setItem('photos-opening', openingOff() ? 'on' : 'off'); } catch (e) {} say(); }; }
+  { const t = $('#opening-toggle'), say = () => { t.textContent = 'Opening at start: ' + (openingOff() ? 'off' : 'on'); }; say();
+    t.onclick = () => { try { localStorage.setItem('photos-opening', openingOff() ? 'on' : 'off'); } catch (e) {} say(); };
+    $('#opening-play').onclick = () => { $('#tools-menu').open = false; opening(true); }; }
   opening();
   paintTheme();
   main.append(loading('Connecting to Photo Jobs'));
