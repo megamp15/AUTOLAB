@@ -19,7 +19,7 @@ autolab_remote_services:
   # The workstation (inventories/workstations), up while the desktop is on.
   # Its list is autolab_builder.services in that inventory; the test checks
   # the two agree. Routed like any other: a 502 while the desktop is off.
-  quasar: [code-server, t3]
+  quasar: [code-server, t3, immich-ml]
 
 # Every container service the lab knows, what it listens on, and how a person
 # gets in:
@@ -151,6 +151,11 @@ autolab_service_catalog:
   # for Traefik to route, and a port in this catalog would make it try. The
   # tailnet is the gate; the server's key is the second.
   rustdesk:
+    login: none
+  # Immich's machine learning on the workstation's GPU; Immich itself is on
+  # the NAS. No port here on purpose: the endpoint has no login, so it must
+  # not get a name. The NAS reaches it at the tailnet address.
+  immich-ml:
     login: none
   # The connector for the tunnel in the Paradigm Prints Cloudflare account. One
   # tunnel, any number of hostnames: each is a route in that account's

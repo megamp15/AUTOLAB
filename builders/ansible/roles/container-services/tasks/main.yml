@@ -408,6 +408,21 @@
   notify: Restart the services stack
   when: "'qbittorrent' in autolab_services_enabled and not ansible_check_mode"
 
+- name: Require the NVIDIA Container Toolkit for immich-ml
+  ansible.builtin.assert:
+    that: autolab_docker_nvidia | default(false) | bool
+    fail_msg: immich-ml asks Docker for a GPU; set autolab_docker_nvidia on this host (docker-host installs the toolkit).
+  when: "'immich-ml' in autolab_services_enabled"
+
+- name: Create the Immich model cache
+  ansible.builtin.file:
+    path: "{{ autolab_services_root }}/immich-ml/cache"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  when: "'immich-ml' in autolab_services_enabled"
+
 # RustDesk runs on the host network (see its template), where nothing but ufw
 # keeps its ports tailnet-only. Better to stop than to publish them to the LAN.
 - name: Read the firewall's state
