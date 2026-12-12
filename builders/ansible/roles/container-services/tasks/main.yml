@@ -408,6 +408,21 @@
   notify: Restart the services stack
   when: "'qbittorrent' in autolab_services_enabled and not ansible_check_mode"
 
+- name: Require the NVIDIA Container Toolkit for immich-ml
+  ansible.builtin.assert:
+    that: autolab_docker_nvidia | default(false) | bool
+    fail_msg: immich-ml asks Docker for a GPU; set autolab_docker_nvidia on this host (docker-host installs the toolkit).
+  when: "'immich-ml' in autolab_services_enabled"
+
+- name: Create the Immich model cache
+  ansible.builtin.file:
+    path: "{{ autolab_services_root }}/immich-ml/cache"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  when: "'immich-ml' in autolab_services_enabled"
+
 # RustDesk runs on the host network (see its template), where nothing but ufw
 # keeps its ports tailnet-only. Better to stop than to publish them to the LAN.
 - name: Read the firewall's state
@@ -1686,6 +1701,36 @@
     pull: missing
     remove_orphans: true
   when: not ansible_check_mode
+
+# The container starts and reports healthy without the GPU too: it falls back
+# to the CPU and says nothing. On the run that installed the toolkit
+# (2026-12-11) the first container came up that way, and a recreate fixed it;
+# it did not happen again in three tries. So look, recreate once, and fail the
+# run if the GPU is still out of reach.
+- name: See whether immich-ml reaches the GPU
+  ansible.builtin.command:
+    argv: [docker, exec, "{{ autolab_services_project }}-immich-ml-1", nvidia-smi, -L]
+  register: autolab_services_immich_ml_gpu
+  changed_when: false
+  failed_when: false
+  when: "'immich-ml' in autolab_services_enabled and not ansible_check_mode"
+
+- name: Recreate immich-ml when it does not
+  ansible.builtin.command:
+    argv: [docker, compose, up, -d, --force-recreate, immich-ml]
+    chdir: "{{ autolab_services_root }}"
+  changed_when: true
+  when:
+    - "'immich-ml' in autolab_services_enabled and not ansible_check_mode"
+    - autolab_services_immich_ml_gpu.rc != 0
+
+- name: Require immich-ml to reach the GPU
+  ansible.builtin.command:
+    argv: [docker, exec, "{{ autolab_services_project }}-immich-ml-1", nvidia-smi, -L]
+  changed_when: false
+  when:
+    - "'immich-ml' in autolab_services_enabled and not ansible_check_mode"
+    - autolab_services_immich_ml_gpu.rc != 0
 
 # A template write replaces its inode. Existing bind mounts retain the old
 # config until the proxy restarts, so flush before checking its responses.

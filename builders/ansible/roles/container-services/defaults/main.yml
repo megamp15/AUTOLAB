@@ -194,6 +194,10 @@ autolab_services_images:
   dash: "ghcr.io/gethomepage/homepage:v2.8.0"
   # Both containers, one image: `hbbs` and `hbbr` are its two commands.
   rustdesk: "rustdesk/rustdesk-server:1.1.16"
+  # The same release as Immich on the NAS (/volume1/docker/immich, tag `v3`):
+  # the server and its machine learning are built to match, so bump this when
+  # the NAS moves to a new one. `-cuda` is the NVIDIA build.
+  immich_ml: "ghcr.io/immich-app/immich-machine-learning:v3.2.4-cuda"
   jellyfin: "jellyfin/jellyfin:12.4"
   # The download apps on aurora (docs/gitops/media.md).
   sonarr: "linuxserver/sonarr:4.0.20.3014-ls6"
@@ -262,6 +266,13 @@ autolab_services_rustdesk_ports:
   nat_test: 21115
   id: 21116      # TCP and UDP
   relay: 21117
+
+# Immich's machine learning on a GPU (services.d/immich-ml.yml.j2). No entry
+# in the shared port catalog, as for RustDesk: the endpoint has no login, so
+# it gets no name and no route, only this port on the tailnet address.
+autolab_services_immich_ml_port: 3003
+autolab_services_immich_ml_memory: 4g
+autolab_services_immich_ml_model_ttl: 300
 
 # gethomepage. The names it answers to (it refuses any other Host header), and
 # the zone and internal label its links are built from.
