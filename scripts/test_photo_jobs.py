@@ -166,6 +166,7 @@ class LivePhotos(Library):
 
     def test_date_heading_selection_respects_range_and_counts_past_the_first_page(self):
         plan = self.dated_plan()
+        plan['id'] = 'date-heading'
         plan['excluded'] = [server.group_key(row) for row in plan['moves']]
         app = server.App(self.cfg)
         app.jobs.save_plan(plan)
