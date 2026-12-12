@@ -97,7 +97,8 @@ def _target(cfg, to):
 
 
 def moves(cfg, rels, to):
-    """(moves, left) to take these photos out of the folders they are filed in. `to` is one of
+    """(moves, left) to take these photos out of the folders they are in: an event, _other, or any
+    other folder of the media folder but _trash (the inbox too, for a photo you place by hand). `to` is one of
     {'folder': an existing event or _other folder}, {'event': a name, 'month': 'YYYY-MM'} for an
     event of their own (the month defaults to the earliest photo's), {'loose': True} for the
     library by month with no event, {'other': 'screenshots' or 'saved'}, {'trash': True}.
@@ -105,12 +106,13 @@ def moves(cfg, rels, to):
     A Live Photo's clip and a photo's sidecar go with it and keep the same name. A name already at
     the destination gets _1, _2. `left` lists what cannot go, with why: nothing there is touched."""
     how, value = _target(cfg, to)
-    lib, other = cfg.lib + os.sep, os.path.join(cfg.root, suggest.OTHER) + os.sep
     mains = []
     for rel in dict.fromkeys(rels):
         p = cfg.abs(rel)
-        if not (p.startswith(lib) or p.startswith(other)) or not core.is_media(p) or not os.path.isfile(p):
-            raise ValueError(f'not a filed photo: {rel}')
+        parts = cfg.rel(p).split(os.sep)
+        if len(parts) < 2 or parts[0] == core.TRASH or any(n.startswith('.') for n in parts) \
+                or not core.is_media(p) or not os.path.isfile(p):
+            raise ValueError(f'not a photo that can be moved from here: {rel}')
         mains.append(p)
     if not mains:
         raise ValueError('choose at least one photo')

@@ -2634,14 +2634,22 @@ class FiledPhotos(Library):
         self.assertIn('_trash/library/2025/09/2025_09_Japan/IMG_3.JPG', tree)
 
     def test_only_filed_photos_move_and_only_to_a_real_place(self):
-        self.put('_inbox/loose/new.jpg', 'new', '2025-09')
+        self.put('_trash/old.jpg', 'old', '2025-09')
         japan = 'library/2025/09/2025_09_Japan/IMG_2.JPG'
         for rels, to in (([japan], {}), ([japan], {'folder': 'library/2025/09/Nowhere'}), ([japan], {'folder': '_inbox/loose'}),
-                         ([japan], {'other': 'memes'}), (['_inbox/loose/new.jpg'], {'trash': True}), (['../x.jpg'], {'trash': True}),
+                         ([japan], {'other': 'memes'}), (['_trash/old.jpg'], {'loose': True}), (['../x.jpg'], {'trash': True}),
                          ([], {'trash': True}), ([japan], {'folder': 'library/2025/09/2025_09_Japan'})):
             with self.assertRaises(ValueError, msg=(rels, to)):
                 self.app.jobs.start_refile(rels, to)
         self.assertIsNone(self.app.jobs.status())
+
+    def test_an_inbox_photo_can_be_placed_by_hand_with_its_clip(self):
+        self.put('_inbox/phone/IMG_9.HEIC', 'still', '2025-09')
+        self.put('_inbox/phone/IMG_9.MOV', 'clip', '2025-09')
+        self.sync_dates()
+        self.move(['_inbox/phone/IMG_9.HEIC'], {'folder': 'library/2025/09/2025_09_Japan'})
+        self.assertIn('library/2025/09/2025_09_Japan/IMG_9.HEIC', self.tree())
+        self.assertIn('library/2025/09/2025_09_Japan/IMG_9.MOV', self.tree())
 
     def test_the_routes_list_and_move(self):
         call = lambda m, p, body=None, query=None: self.app.route(m, p, query or {}, body or {})

@@ -276,7 +276,9 @@
       <button type="button" data-tab="inbox">Inbox</button>
       <button type="button" data-tab="filed">Events</button>
       <button type="button" data-tab="folders">Folders</button>
+      <button type="button" data-tab="duplicates">Duplicates</button>
       <button type="button" data-tab="nodate">No date<small id="nodate-count"></small></button>
+      <button type="button" data-tab="history">History<small id="runs-count"></small></button>
     </nav>
     <div id="right">
       <span id="jobchip" class="mono muted" aria-live="polite" hidden></span>
@@ -285,11 +287,9 @@
       <details id="tools-menu" class="more-menu">
         <summary class="btn quiet">Tools</summary>
         <div class="menu-items" aria-label="Photo tools">
-          <button type="button" class="btn quiet" data-tab="duplicates">Duplicates</button>
           <button type="button" class="btn quiet" data-tab="meta">Find &amp; edit</button>
           <button type="button" class="btn quiet" data-tab="albums">Albums</button>
           <button type="button" class="btn quiet" data-tab="immich">Immich trash</button>
-          <button type="button" class="btn quiet" data-tab="history">History <small id="runs-count"></small></button>
         </div>
       </details>
       <button id="flip" type="button" aria-label="Switch theme"></button>
@@ -565,7 +565,7 @@
     else if (j.kind === 'plan-immich') { await loadImmich(j.result.plan); }
     else if (j.kind === 'meta-edit') { Object.assign(state.meta, { done: j.result.run, failed: j.result.failed || [], info: {} }); }
     else if (j.kind === 'trash') { Object.assign(state.nodate, { done: j.result.run, failed: j.result.failed || [], files: null }); state.nodate.checked.clear(); }
-    else if (j.kind === 'refile') { Object.assign(state.filed, { done: j.result.run, failed: j.result.failed || [], list: null, page: null }); state.filed.checked.clear(); }
+    else if (j.kind === 'refile') { Object.assign(state.filed, { done: j.result.run, failed: j.result.failed || [], list: null, page: null }); state.filed.checked.clear(); disk.page = null; disk.checked.clear(); }
     else if (j.kind === 'set-date') { Object.assign(state.nodate, { done: j.result.run, failed: j.result.failed || [], files: null }); state.nodate.checked.clear(); }
     else if (j.kind === 'apply' && state.sort.plan && state.sort.plan.id === j.plan) {
       const s = state.sort;
@@ -827,9 +827,10 @@
   const spacer = () => el('span', 'grow');
   // Drag a box across tiles or rows to tick what it touches, like a file manager. Near the top or bottom edge the
   // page scrolls by itself. A plain drag replaces the ticks; with Shift, Ctrl or Cmd it adds to them; Esc cancels.
-  function dragSelect(area, { scroller = null, items, checked, repaint }) {
+  function dragSelect(area, { scroller = null, items, checked, repaint, onend = null }) {
     area.addEventListener('mousedown', e => {
-      if (e.button !== 0 || e.target.closest('button, input, a, select, textarea')) return;
+      const hit = e.target.closest('button, input, a, select, textarea');
+      if (e.button !== 0 || (hit && !hit.classList.contains('photo-open'))) return;   // a drag may start on a photo, not on a control
       e.preventDefault();                                              // no text selection or picture dragging
       const add = e.shiftKey || e.ctrlKey || e.metaKey, base = new Set(checked);
       const view = () => scroller ? scroller.getBoundingClientRect() : { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
@@ -870,6 +871,7 @@
           const swallow = ev => { ev.stopPropagation(); ev.preventDefault(); };
           addEventListener('click', swallow, true); setTimeout(() => removeEventListener('click', swallow, true), 0);
           repaint();
+          if (!cancel && onend) onend(base);
         }
       };
       const up = () => finish(false), key = ev => { if (ev.key === 'Escape') { ev.preventDefault(); finish(true); } };
@@ -908,57 +910,105 @@
   const viewer = $('#viewer');
   viewer.addEventListener('click', e => { if (e.target === viewer) viewer.close(); });
   const fmtDate = t => new Date(t * 1000).toLocaleString([], { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
-  // One photo big, or several side by side with a check that they really are the same bytes.
-  let viewerSequence = null;
+  // One photo fills the left side; what it is, where it is going and its facts are on the right. Stepping to
+  // the next photo patches this same frame: the picture on screen stays until the new one has loaded, and the
+  // frame never changes size, so nothing jumps. Several items are shown side by side and compared byte by byte.
+  let viewerSequence = null, vw = null, vwToken = 0;
+  const previewUrl = (it, w) => '/api/preview?' + qs({ path: it.path, w, ...(it.version ? { v: it.version } : {}) });
+  const CHEV = d => `<svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`;
+  function viewerShell() {
+    viewer.replaceChildren();
+    const stage = el('div', 'vw-stage'), slot = el('div', 'vw-slot'), side = el('aside', 'vw-side');
+    const prev = el('button', 'vw-step prev'), next = el('button', 'vw-step next');
+    prev.type = next.type = 'button'; prev.setAttribute('aria-label', 'Previous photo'); next.setAttribute('aria-label', 'Next photo');
+    prev.innerHTML = CHEV('m15 5-7 7 7 7'); next.innerHTML = CHEV('m9 5 7 7-7 7');
+    prev.onclick = () => viewerSequence && viewerSequence.open(viewerSequence.index - 1);
+    next.onclick = () => viewerSequence && viewerSequence.open(viewerSequence.index + 1);
+    const head = el('div', 'vw-head'), title = el('h2'), close = actionButton('Close', () => viewer.close());
+    const pos = el('div', 'mono muted vw-pos'), verdict = el('div', 'note'), tick = el('label', 'vw-tick'), box = el('input', 'tick'), tickText = el('span');
+    box.type = 'checkbox'; tick.append(box, tickText);
+    const route = el('dl', 'facts'), facts = el('dl', 'facts'), open = el('a', 'btn quiet', 'Open original'); open.target = '_blank'; open.rel = 'noopener';
+    head.append(title, close); side.append(head, pos, verdict, tick, route, open, facts);
+    stage.append(slot, prev, next); viewer.append(stage, side);
+    return vw = { slot, prev, next, title, pos, verdict, tick, box, tickText, route, facts, open, img: null };
+  }
+  viewer.addEventListener('close', () => { viewer.replaceChildren(); vw = null; viewerSequence = null; vwToken++; });   // a playing video stops
   function openViewer(items, title, sequence = null) {
     viewerSequence = sequence;
-    viewer.replaceChildren();
-    const top = el('div', 'row'), close = el('button', 'btn small quiet', 'Close'); close.onclick = () => viewer.close();
-    top.append(el('h2', 'grow', title));
-    if (sequence) {
-      const prev = actionButton('Previous', () => sequence.open(sequence.index - 1));
-      const next = actionButton('Next', () => sequence.open(sequence.index + 1));
-      prev.disabled = sequence.index === 0; next.disabled = sequence.index === sequence.count - 1;
-      top.append(prev, el('span', 'muted mono', `${sequence.index + 1} / ${sequence.count}`), next);
+    const u = vw && viewer.open ? vw : viewerShell(), token = ++vwToken, it = items[0], single = items.length === 1;
+    const live = () => token === vwToken;
+    u.title.textContent = title;
+    u.prev.hidden = u.next.hidden = !sequence;
+    if (sequence) { u.prev.disabled = sequence.index === 0; u.next.disabled = sequence.index === sequence.count - 1; }
+    u.pos.textContent = sequence ? `${n0(sequence.index + 1)} of ${n0(sequence.count)} · ← → to step${it.tick ? ' · X to tick' : ''}` : '';
+    u.pos.hidden = !sequence;
+    if (single && !it.folder && VIDEO_EXT.test(it.path)) {
+      const v = el('video'); v.controls = true; v.preload = 'metadata'; v.src = '/api/file?' + qs({ path: it.path });
+      v.onerror = () => { if (live()) u.slot.replaceChildren(el('div', 'blank', 'This browser cannot play this video. Open the original to download it.')); };
+      u.img = null; u.slot.replaceChildren(v);
+    } else if (single) {
+      // the small picture the grid already has shows at once; the big one replaces it when it has arrived
+      const small = new Image(), full = new Image(); let big = false, failed = 0;
+      const show = src => { if (!live()) return; if (!u.img || !u.img.isConnected) { u.img = el('img'); u.slot.replaceChildren(u.img); } u.img.alt = it.path; u.img.src = src; };
+      const bad = () => { if (++failed === 2 && live()) { u.img = null; u.slot.replaceChildren(el('div', 'blank', 'No preview for this file type.')); } };
+      small.onload = () => { if (!big) show(small.src); }; full.onload = () => { big = true; show(full.src); };
+      small.onerror = full.onerror = bad;
+      small.src = previewUrl(it, 640); full.src = previewUrl(it, 1600);
+      if (sequence && sequence.peek) [1, -1].forEach(d => { const n = sequence.peek(sequence.index + d); if (n && !VIDEO_EXT.test(n.path)) new Image().src = previewUrl(n, 1600); });
+    } else {
+      const row = el('div', 'vw-compare');
+      items.forEach(x => {
+        const fig = el('figure'), cap = el('figcaption', null, x.label || x.path.split('/').pop());
+        if (VIDEO_EXT.test(x.path)) { const v = el('video'); v.controls = true; v.preload = 'metadata'; v.src = '/api/file?' + qs({ path: x.path }); fig.append(v); }
+        else { const img = el('img'); img.alt = x.path; img.src = previewUrl(x, 1600); img.onerror = () => img.replaceWith(el('div', 'blank', 'No preview for this file type.')); fig.append(img); }
+        fig.append(cap); row.append(fig);
+      });
+      u.img = null; u.slot.replaceChildren(row);
     }
-    top.append(close);
-    const verdict = el('div', 'note'); verdict.hidden = items.length < 2;
-    if (items.length > 1) verdict.textContent = 'Comparing the files byte by byte…';
-    const grid = el('div', 'viewer-grid');
-    items.forEach(it => {
-      const fig = el('figure'), frame = el('div', 'frame'), cap = el('figcaption'), facts = el('dl', 'facts');
-      if (!it.folder && VIDEO_EXT.test(it.path)) {
-        const v = el('video'); v.controls = true; v.preload = 'metadata'; v.src = '/api/file?' + qs({ path: it.path });
-        v.onerror = () => frame.replaceChildren(el('div', 'blank', 'This browser cannot play this video. Open the original to download it.')); frame.append(v);
-      } else {
-        const img = el('img'); img.alt = it.path; img.src = '/api/preview?' + qs({ path: it.path, w: 1600 });
-        img.onerror = () => frame.replaceChildren(el('div', 'blank', 'No preview for this file type.')); frame.append(img);
-      }
-      const open = el('a', 'muted', 'Open original'); open.href = '/api/file?' + qs({ path: it.path }); open.target = '_blank'; open.rel = 'noopener';
-      cap.append(...(it.label ? [el('div', 'mono', it.label)] : []), el('div', 'path', it.path), facts, ...(it.folder ? [] : [open])); fig.append(frame, cap); grid.append(fig);
-      if (!it.folder) api('/info?' + qs({ path: it.path })).then(f => {
-        [['Size', fmtGiB(f.size)], ['Dimensions', f.width ? `${f.width} × ${f.height}` : ''], ['Taken', f.taken], ['Camera', f.camera], ['Length', f.duration], ['File changed', fmtDate(f.modified)]]
-          .filter(([, v]) => v).forEach(([k, v]) => facts.append(el('dt', null, k), el('dd', null, v)));
-      }).catch(() => {});
-    });
-    viewer.append(top, verdict, grid);
-    if (items.length > 1) {
-      Promise.all(items.slice(1).map(it => api('/same?' + qs({ a: items[0].path, b: it.path })))).then(rs => {
+    const folder = x => x.path.split('/').slice(0, -1).join('/') || 'media';
+    const rows = single ? (it.rows || [['Folder', folder(it)]]) : items.map(x => [x.label || 'Copy', x.path]);
+    u.route.replaceChildren(...rows.filter(([, v]) => v).flatMap(([k, v]) => [el('dt', null, k), el('dd', null, v)]));
+    u.tick.hidden = !(single && it.tick);
+    if (single && it.tick) { u.tickText.textContent = it.tick.label; u.box.checked = !!it.tick.get(); u.box.onchange = () => it.tick.set(u.box.checked); }
+    u.open.hidden = !single || !!it.folder; u.open.href = '/api/file?' + qs({ path: it.path });
+    u.facts.replaceChildren();
+    if (single && !it.folder) api('/info?' + qs({ path: it.path })).then(f => {
+      if (!live()) return;
+      u.facts.replaceChildren(...[['Taken', f.taken], ['Size', fmtGiB(f.size)], ['Dimensions', f.width ? `${f.width} × ${f.height}` : ''], ['Camera', f.camera], ['Length', f.duration], ['File changed', fmtDate(f.modified)]]
+        .filter(([, v]) => v).flatMap(([k, v]) => [el('dt', null, k), el('dd', null, v)]));
+    }).catch(() => {});
+    u.verdict.hidden = single; u.verdict.className = 'note';
+    if (!single) {
+      u.verdict.textContent = 'Comparing the files byte by byte…';
+      Promise.all(items.slice(1).map(x => api('/same?' + qs({ a: items[0].path, b: x.path })))).then(rs => {
+        if (!live()) return;
         const all = rs.every(r => r.same);
-        verdict.className = 'note ' + (all ? 'ok' : 'bad');
-        verdict.textContent = all ? 'Identical: these files are the same, byte for byte (checked just now). It does not matter which one you keep.'
-                                  : 'Not identical: at least one of these files differs from the first. Look closely before removing any.';
-      }).catch(() => { verdict.textContent = 'Could not compare the files.'; });
+        u.verdict.className = 'note ' + (all ? 'ok' : 'bad');
+        u.verdict.textContent = all ? 'Identical: these files are the same, byte for byte (checked just now). It does not matter which one you keep.'
+                                    : 'Not identical: at least one of these files differs from the first. Look closely before removing any.';
+      }).catch(() => { if (live()) u.verdict.textContent = 'Could not compare the files.'; });
     }
     if (!viewer.open) viewer.showModal();
-    else close.focus();
   }
 
   viewer.addEventListener('keydown', e => {
-    if (!viewerSequence || e.target.closest('video')) return;
+    if (e.target.closest('video, input')) return;
     const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
-    if (step) { e.preventDefault(); viewerSequence.open(viewerSequence.index + step); }
+    if (step && viewerSequence) { e.preventDefault(); viewerSequence.open(viewerSequence.index + step); }
+    else if (vw && !vw.tick.hidden && (e.key === 'x' || (e.key === ' ' && !e.target.closest('button, a')))) { e.preventDefault(); vw.box.click(); }
   });
+
+  // Picking photos, the same everywhere: click opens, Shift-click takes the range from the last one picked,
+  // Cmd/Ctrl-click (or any click while Select is on) picks one, and dragging a box picks what it touches.
+  let selectMode = false;
+  const pickPhoto = (e, open, toggle, range) => { if (e && e.shiftKey) range(); else if (e && (e.metaKey || e.ctrlKey) || selectMode) toggle(); else open(); };
+  const selectButton = () => {
+    const b = actionButton(selectMode ? 'Selecting' : 'Select', () => { selectMode = !selectMode; render(); });
+    b.classList.toggle('on', selectMode); b.setAttribute('aria-pressed', String(selectMode));
+    b.title = 'While on, a click picks a photo and does not open it. Without it: drag a box, Shift-click for a range, Cmd/Ctrl-click for one.';
+    return b;
+  };
+  const tickDetail = (set, paint) => f => ({ tick: { label: 'Selected', get: () => set.has(f.path), set: on => { on ? set.add(f.path) : set.delete(f.path); paint(); } } });
 
   // Photo Jobs' plain-DOM versions of COSMOS's outline controls and dot-sphere loader.
   const icons = {
@@ -1049,25 +1099,24 @@
     b.append(preview, cap);
     return b;
   }
-  function showFrom(files, path) {
+  function showFrom(files, path, detail = null) {
     const entries = files.filter(f => f.media !== false);
     const current = entries.findIndex(f => f.path === path);
     if (current < 0) return;
+    const item = f => ({ path: f.path, label: '', version: f.version, ...(detail ? detail(f) : {}) });
     const open = index => {
       const f = entries[index];
-      if (f) openViewer([{ path: f.path, label: '' }], f.name || f.path.split('/').pop(), {
-        index, count: entries.length, open,
-      });
+      if (f) openViewer([item(f)], f.name || f.path.split('/').pop(), { index, count: entries.length, open, peek: i => entries[i] && { path: entries[i].path, version: entries[i].version } });
     };
     open(current);
   }
 
   // NAS folders are read one level at a time. Changing a query cancels the previous page.
-  const disk = { path: '', q: '', type: '', page: null, request: null, error: '' };
+  const disk = { path: '', q: '', type: '', page: null, request: null, error: '', checked: new Set() };
   const diskRootName = path => ({ _inbox: 'Inbox', library: 'Library', _other: 'Set aside',
     _no_date: 'No date', _family: 'Family', _duplicates: 'Duplicates', _trash: 'Trash' })[path] || path;
   function openDisk(path, tab = state.tab) {
-    disk.request?.abort();
+    disk.request?.abort(); disk.checked.clear();
     Object.assign(disk, { path, q: '', type: '', page: null, request: null, error: '' });
     if (tab === 'inbox') state.sort.inboxMode = 'browse';
     navigate(tab);
@@ -1110,6 +1159,22 @@
     });
     const tools = el('div', 'gallery-controls'), content = el('div', 'browse-content');
     const info = el('span', 'muted mono'), type = el('span');
+    const cards = new Map(), pickBar = el('div', 'bar'), picked = el('span', 'grow'), moveBtn = el('button', 'btn primary'), clearBtn = actionButton('Clear', () => { disk.checked.clear(); paintPicks(); });
+    let files = [], anchor = null;
+    const paintPicks = () => {
+      const n = disk.checked.size;
+      pickBar.hidden = !n; picked.textContent = `${n0(n)} selected`; moveBtn.textContent = `Move ${n0(n)}…`; moveBtn.disabled = busy();
+      cards.forEach((c, path) => { c.card.classList.toggle('on', disk.checked.has(path)); c.box.checked = disk.checked.has(path); });
+    };
+    const mark = (f, on, shift) => {
+      const at = files.indexOf(f);
+      if (shift && anchor !== null && anchor < files.length) files.slice(Math.min(anchor, at), Math.max(anchor, at) + 1).forEach(g => (on ? disk.checked.add(g.path) : disk.checked.delete(g.path)));
+      else (on ? disk.checked.add(f.path) : disk.checked.delete(f.path));
+      anchor = at; paintPicks();
+    };
+    moveBtn.type = 'button'; moveBtn.onclick = () => moveFiled([...disk.checked], files.filter(f => disk.checked.has(f.path)), disk.path);
+    pickBar.append(picked, clearBtn, moveBtn);
+    dragSelect(content, { scroller: content, checked: disk.checked, repaint: paintPicks, items: () => [...cards].map(([key, c]) => ({ el: c.card, key })) });
     const draw = (keepScroll = false) => {
       if (!content.isConnected) return;
       const top = keepScroll ? content.scrollTop : 0;
@@ -1139,11 +1204,15 @@
         content.append(directories);
       }
       const photos = el('div', grid ? 'media-grid' : 'media-table');
-      if (!grid && page.files.length) photos.append(fileHeader(false, 'Modified'));
+      if (!grid && page.files.length) photos.append(fileHeader(true, 'Modified'));
+      cards.clear(); files = page.files.filter(f => f.media);
       for (const f of page.files) {
-        const open = f.media ? () => showFrom(page.files, f.path) : () => notice(`${f.name} · ${fmtGiB(f.size)} · modified ${fmtDate(f.modified)}`, 'File information');
-        photos.append(photoEntry(f, grid ? 'grid' : 'table', open));
+        if (!f.media) { photos.append(photoEntry(f, grid ? 'grid' : 'table', () => notice(`${f.name} · ${fmtGiB(f.size)} · modified ${fmtDate(f.modified)}`, 'File information'), el('span'))); continue; }
+        const box = el('input', 'tick'); box.type = 'checkbox'; box.setAttribute('aria-label', 'Select ' + f.name); box.onclick = e => mark(f, box.checked, e.shiftKey);
+        const card = photoEntry(f, grid ? 'grid' : 'table', e => pickPhoto(e, () => showFrom(page.files, f.path, tickDetail(disk.checked, paintPicks)), () => mark(f, !disk.checked.has(f.path), false), () => mark(f, true, true)), box);
+        cards.set(f.path, { card, box }); photos.append(card);
       }
+      paintPicks();
       content.append(photos);
       if (!page.files.length && !page.folders.length) content.append(el('div', 'empty', disk.q || disk.type ? 'No files match these filters.' : 'This folder is empty.'));
       if (page.files.length < page.total) {
@@ -1161,9 +1230,9 @@
       loadDisk(draw, false, fresh === true); draw();
     };
     const search = searchBox(disk.q, q => { disk.q = q; reload(); });
-    tools.append(search, type, spacer(), info, actionButton('Refresh', () => reload(true)), viewSwitch(getView('folders'), v => { setView('folders', v); render(); }));
-    main.append(crumbs, tools, content);
-    draw();
+    tools.append(search, type, spacer(), info, actionButton('Refresh', () => reload(true)), selectButton(), viewSwitch(getView('folders'), v => { setView('folders', v); render(); }));
+    main.append(crumbs, tools, content, pickBar);
+    paintPicks(); draw();
     if (!disk.page && !disk.error) loadDisk(draw);
   }
 
@@ -1281,7 +1350,13 @@
         const all = el('label', 'chk mono'); all.append(headBox, el('span', null, 'Select all'));
         tools.append(all);
       }
-      tools.append(viewSwitch(getView('inbox'), v => { setView('inbox', v); render(); }));
+      tools.append(selectButton(), viewSwitch(getView('inbox'), v => { setView('inbox', v); render(); }));
+      const picked = new Set();                      // the ticks as they are when a drag starts; the plan is told when it ends
+      body.addEventListener('mousedown', () => { picked.clear(); s.rows.forEach(r => { if (r.selected) picked.add(r.group || 'm' + r.id); }); }, true);
+      dragSelect(body, { scroller: body, checked: picked, items: () => [...sortIndex].map(([key, list]) => ({ el: list[0].row, key })),
+        repaint: () => sortIndex.forEach((list, key) => list.forEach(r => { r.box.checked = picked.has(key); r.row.classList.toggle('off', !picked.has(key)); })),
+        onend: async base => { const on = [...picked].filter(k => !base.has(k)), off = [...base].filter(k => !picked.has(k));
+          if (off.length) await toggleKeys(off, false); if (on.length) await toggleKeys(on, true); } });
     }
     const table = el('div', 'table');
     if (!moments && !grid) table.append(head);
@@ -1322,17 +1397,22 @@
     if (m.also) to.append(el('div', 'also', '+ copy in ' + m.also));
     const kept = m.kind === 'duplicate' ? m.why.replace(/^copy of /, '') : '';
     const look = kept ? () => openViewer([{ path: m.src, label: 'This copy (to be filed away)' }, { path: kept, label: 'The copy that stays' }], 'Is it the same photo?')
-                      : () => showFrom(state.sort.rows.map(row => ({ path: row.src, media: MEDIA_EXT.test(row.src) })), m.src);
+                      : () => showFrom(state.sort.rows.filter(r => r.kind !== 'event').map(r => ({ path: r.src, media: MEDIA_EXT.test(r.src), m: r })), m.src, f => ({
+                          rows: [['Action', KIND_LABEL[f.m.kind] || f.m.kind], ['From', f.m.src], ['To', f.m.dst], ['Copy in', f.m.also], ['Why', f.m.why]],
+                          tick: { label: 'Include this move', get: () => f.m.selected, set: on => toggleKeys([f.m.group || 'm' + f.m.id], on) } }));
+    const pick = e => pickPhoto(e, look, () => { state.sort.anchor = m; toggleKeys([key], !m.selected); }, () => {
+      const s = state.sort, at = s.rows.indexOf(m), from = s.rows.indexOf(s.anchor);
+      const keys = from >= 0 && at >= 0 ? [...new Set(s.rows.slice(Math.min(from, at), Math.max(from, at) + 1).map(x => x.group || 'm' + x.id))] : [key];
+      s.anchor = m; toggleKeys(keys, true); });
     const asFolder = m.kind === 'event';
     const from = el('span', 'path', m.src);
     if (asFolder) { const peek = el('button', 'btn small quiet', 'Look inside'); peek.type = 'button'; peek.style.marginTop = '8px'; peek.onclick = () => openEvent(m.src, m.why); from.append(el('div'), peek); }
-    row.append(box, photoButton(m.src, asFolder ? () => openEvent(m.src, m.why) : look, { folder: asFolder, w: sortUI.grid ? 640 : 240 }), el('span', 'tag', KIND_LABEL[m.kind] || m.kind), from, to, el('span', 'why', m.why));
+    row.append(box, photoButton(m.src, asFolder ? () => openEvent(m.src, m.why) : pick, { folder: asFolder, w: sortUI.grid ? 640 : 240 }), el('span', 'tag', KIND_LABEL[m.kind] || m.kind), from, to, el('span', 'why', m.why));
     row.title = m.src + ' → ' + m.dst;
     if (sortUI.grid) {
       if (key.startsWith('pair:') || VIDEO_EXT.test(m.src)) row.append(el('span', 'media-badge', key.startsWith('pair:') ? 'LIVE' : 'VIDEO'));
-      if (asFolder || m.kind === 'sidecar') {
-        const cap = el('span', 'photo-caption'); cap.append(el('span', null, m.src.split('/').pop())); row.append(cap);
-      }
+      const cap = el('span', 'photo-caption'), dir = m.dst.split('/').slice(0, -1);
+      cap.append(el('span', null, '→ ' + (asFolder ? m.dst : dir.slice(-3).join('/'))), el('span', null, KIND_LABEL[m.kind] || m.kind)); row.append(cap);
     }
     if (!sortIndex.has(key)) sortIndex.set(key, []);
     sortIndex.get(key).push({ m, row, box }); body.append(row);
@@ -1703,7 +1783,7 @@
     const types = UI.select({ label: 'File type', value: F.type || '', onchange: v => pick('type', v),
       options: [['', 'All file types'], ...F.page.types.map(t => [t, t.toUpperCase()])] });
     const search = searchBox(F.search || '', v => pick('search', v));
-    tools.append(all, groups.el, types.el, search, spacer(), viewSwitch(getView('filed'), v => { setView('filed', v); render(); }));
+    tools.append(all, groups.el, types.el, search, spacer(), selectButton(), viewSwitch(getView('filed'), v => { setView('filed', v); render(); }));
     bar.append(tools);
     const shown = F.page.files, cards = new Map(), at = new Map(shown.map((f, i) => [f.path, i]));
     let anchor = null;
@@ -1725,7 +1805,7 @@
     shown.forEach(f => {
       const box = el('input', 'tick'); box.type = 'checkbox';
       box.setAttribute('aria-label', 'Select ' + f.name);
-      const card = photoEntry(f, grid ? 'grid' : 'table', () => showFrom(shown, f.path), box);
+      const card = photoEntry(f, grid ? 'grid' : 'table', e => pickPhoto(e, () => showFrom(shown, f.path, tickDetail(F.checked, paint)), () => mark(f, !F.checked.has(f.path), false), () => mark(f, true, true)), box);
       box.onclick = e => mark(f, box.checked, e.shiftKey);
       card.onclick = e => { if (!e.target.closest('button, input, .thumb')) mark(f, !F.checked.has(f.path), e.shiftKey); };
       cards.set(f.path, { card, box }); body.append(card);
@@ -1742,11 +1822,11 @@
     }
     main.append(panel, selection); paint();
   }
-  function moveFiled(paths, seen) {
-    const F = state.filed, s = paths.length === 1 ? '' : 's', inOther = F.open.startsWith('_other/');
-    const firstMonth = seen.map(f => f.taken.slice(0, 7)).filter(Boolean).sort()[0] || '';
-    const c = { how: 'folder', folder: '', q: '', name: '', month: firstMonth, other: inOther && F.open.includes('screenshots') ? 'saved' : 'screenshots' };
-    const events = (F.list ? F.list.events : []).filter(e => e.path !== F.open);
+  function moveFiled(paths, seen, here = state.filed.open) {
+    const F = state.filed, s = paths.length === 1 ? '' : 's', inOther = here.startsWith('_other/');
+    const firstMonth = seen.map(f => (f.taken || '').slice(0, 7)).filter(Boolean).sort()[0] || '';
+    const c = { how: 'folder', folder: '', q: '', name: '', month: firstMonth, other: inOther && here.includes('screenshots') ? 'saved' : 'screenshots' };
+    const events = (F.list ? F.list.events : []).filter(e => e.path !== here);
     const draw = () => {
       dlg.replaceChildren(el('h2', null, `Move ${paths.length.toLocaleString()} photo${s}`));
       const hows = segmented([['folder', 'Another event', 'Into an event folder that exists'], ['event', 'New event', 'A new event folder for these'], ['loose', 'Loose', 'In the library by month, in no event'],
@@ -1784,7 +1864,7 @@
       row.append(cancel, go); dlg.append(hows, detail, row); ready();
     };
     draw(); dlg.showModal();
-    if (!F.list) api('/filed').then(l => { F.list = l; events.push(...l.events.filter(e => e.path !== F.open)); if (dlg.open && c.how === 'folder') draw(); }).catch(() => {});
+    if (!F.list) api('/filed').then(l => { F.list = l; events.push(...l.events.filter(e => e.path !== here)); if (dlg.open && c.how === 'folder') draw(); }).catch(() => {});
   }
 
   // ---- No date --------------------------------------------------------------------------------------
@@ -1821,7 +1901,7 @@
     const view = viewSwitch(n.view === 'list' ? 'table' : 'grid', v => { n.view = v === 'table' ? 'list' : 'tiles'; render(); });
     const types = UI.select({ label: 'File type', value: n.type || '', onchange: v => { n.type = v; render(); },
       options: [['', 'All file types'], ...[...new Set(n.files.map(f => TYPE(f.path)))].sort().map(t => [t, t])] });
-    tools.append(all, count, looks, spacer(), search, types.el, view);
+    tools.append(all, count, looks, spacer(), search, types.el, selectButton(), view);
     trash.type = 'button'; trash.title = 'Move the ticked photos to _trash, to look over and empty yourself. Undo is in History.';
     acts.append(date.el, time.el, go, byName, spacer(), trash);
     bar.append(tools, acts);
@@ -1849,7 +1929,7 @@
       card.onclick = e => { if (!e.target.closest('button, input, .thumb')) mark(f, !n.checked.has(f.path), e.shiftKey); };
       cards.set(f.path, { card, box });
     };
-    const look = f => () => showFrom(shown, f.path);
+    const look = f => e => pickPhoto(e, () => showFrom(shown, f.path, tickDetail(n.checked, paint)), () => mark(f, !n.checked.has(f.path), false), () => mark(f, true, true));
     const use = f => { const h = el('button', 'chip', `Use ${f.hint}`); h.type = 'button'; h.title = 'The file name says this day; use it for this photo';
       h.onclick = () => { n.date = f.hint; date.set(f.hint); n.checked.add(f.path); paint(); }; return h; };
     let body;

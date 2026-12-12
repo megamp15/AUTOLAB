@@ -228,3 +228,52 @@ body.fit #bar { flex: none; }
   .nrow > :nth-child(5) { grid-column: 4; grid-row: 1; }
   .nrow > :nth-child(6) { grid-column: 4; grid-row: 2; }
 }
+
+/* The viewer: the photo fills the left, its details are a fixed column on the right. Nothing in it animates
+   and the frame never changes size, so stepping through photos does not move anything. */
+dialog#viewer { inset: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; border-radius: 0; background: #000; overflow: hidden; }
+dialog#viewer[open] { display: grid; grid-template-columns: minmax(0, 1fr) 340px; }
+.vw-stage { position: relative; min-width: 0; min-height: 0; background: #000; }
+.vw-slot { position: absolute; inset: 0; display: grid; place-items: center; }
+.vw-slot > img, .vw-slot > video, .vw-compare img, .vw-compare video { width: 100%; height: 100%; object-fit: contain; display: block; }
+.vw-slot .blank { color: #a3a3a3; font: 12px var(--mono); padding: 24px; text-align: center; }
+.vw-step { position: absolute; top: 0; bottom: 0; width: 72px; border: 0; padding: 0; background: transparent; color: #fff; cursor: pointer; display: grid; place-items: center; opacity: .6; }
+.vw-step.prev { left: 0; }
+.vw-step.next { right: 0; }
+.vw-step:hover:not(:disabled) { opacity: 1; background: rgb(255 255 255 / 7%); }
+.vw-step:disabled { opacity: .14; cursor: default; }
+.vw-side { background: var(--panel); color: var(--fg); border-left: 1px solid var(--line); padding: 16px; display: flex; flex-direction: column; gap: 14px; overflow: auto; min-width: 0; }
+.vw-head { display: flex; gap: 10px; align-items: flex-start; }
+.vw-head h2 { flex: 1; margin: 0; font: 600 14px/1.4 var(--mono); overflow-wrap: anywhere; }
+.vw-side .facts { grid-template-columns: 76px minmax(0, 1fr); gap: 6px 10px; }
+.vw-side .facts:empty { display: none; }
+.vw-side .facts dd { overflow-wrap: anywhere; }
+.vw-side .btn { align-self: flex-start; }
+.vw-tick { display: flex; gap: 9px; align-items: center; font: 12px var(--mono); cursor: pointer; padding: 8px 10px; border: 1px solid var(--line); }
+.vw-tick:has(:checked) { border-color: var(--accent-line); background: var(--accent); color: var(--ok); }
+.vw-compare { position: absolute; inset: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; }
+.vw-compare figure { margin: 0; position: relative; min-height: 0; min-width: 0; }
+.vw-compare figcaption { position: absolute; left: 8px; top: 8px; background: rgb(5 5 5 / 84%); color: #fff; font: 10px var(--mono); padding: 3px 6px; }
+.btn.on { background: var(--accent); color: var(--ok); border-color: var(--accent-line); box-shadow: inset 0 -2px var(--ok); }
+.picker, .media-grid { user-select: none; -webkit-user-select: none; }
+.marquee { border-color: var(--ok); background: color-mix(in srgb, var(--ok) 14%, transparent); }
+@media (max-width: 800px) {
+  dialog#viewer[open] { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) minmax(0, 40dvh); }
+  .vw-side { border-left: 0; border-top: 1px solid var(--line); }
+  .vw-step { width: 44px; }
+}
+/* In the review grid the grid itself scrolls. Rows sized "auto" there collapse to fit the screen, since a
+   tile that clips its content may shrink to nothing; max-content keeps each row as tall as its photo. */
+.media-grid.tbody { grid-auto-rows: max-content; }
+.media-grid .photo-caption span + span { flex: none; color: var(--ok); }
+.vw-step:focus-visible { outline: none; opacity: 1; background: rgb(255 255 255 / 7%); }
+.vw-side a.btn { text-decoration: none; }
+/* Duplicates: the copies of one photo sit side by side, each a picture with where it is underneath. */
+.group { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 8px; padding: 10px; }
+.group header { grid-column: 1 / -1; margin: 0; }
+.group .copy { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 8px; padding: 0 0 6px; border: 1px solid var(--line); align-content: start; }
+.group .copy:has(:checked) { border-color: var(--ok); }
+.group .copy .thumb { grid-column: 1 / -1; width: 100%; height: auto; aspect-ratio: 1.5; border: 0; border-radius: 0; }
+.group .copy .tick { position: absolute; left: 7px; top: 7px; z-index: 1; }
+.group .copy .path { padding-left: 8px; overflow-wrap: anywhere; font-size: 11px; }
+.group .copy .keep { padding-right: 8px; }
