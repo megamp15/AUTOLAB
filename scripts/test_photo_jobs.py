@@ -27,7 +27,7 @@ sys.path.insert(0, str(APP))
 sys.path.insert(0, str(APP / 'dev'))
 
 from fake_immich import FakeImmich, sha1b64  # noqa: E402
-from photo_jobs import core, immich, jobs, metadata, nodate, pairs, places, previews, server, suggest, unzip  # noqa: E402
+from photo_jobs import browse, core, immich, jobs, metadata, nodate, pairs, places, previews, server, suggest, unzip  # noqa: E402
 
 FAKE_EXIFTOOL = (APP / 'dev/fake_exiftool.py').read_text()
 
@@ -2512,6 +2512,102 @@ class AmazonClips(Library):
         self.put('x/IMG_1.mov.qt', 'b')
         self.assertEqual(pairs.partner(str(self.root / 'x/IMG_1.heic')), str(self.root / 'x/IMG_1.mov.qt'))
         self.assertEqual(pairs.partners([str(self.root / 'x/IMG_1.mov.qt')]), {str(self.root / 'x/IMG_1.mov.qt'): str(self.root / 'x/IMG_1.heic')})
+
+
+class FiledPhotos(Library):
+    """The second look: what is in each event and in _other, and moving photos between them."""
+
+    def setUp(self):
+        super().setUp()
+        self.app = server.App(self.cfg)
+        self.put('library/2025/09/2025_09_Japan/IMG_1.HEIC', 'still', '2025-09')
+        self.put('library/2025/09/2025_09_Japan/IMG_1.MOV', 'clip', '2025-09')
+        self.put('library/2025/09/2025_09_Japan/IMG_1.HEIC.xmp', 'meta')
+        self.put('library/2025/09/2025_09_Japan/IMG_2.JPG', 'two', '2025-09')
+        self.put('library/2025/09/2025_09_Japan/IMG_3.JPG', 'three', '2025-10')
+        self.put('library/2025/10/2025_10_Peru/IMG_2.JPG', 'another two', '2025-10')
+        self.put('library/2025/09/loose.jpg', 'loose', '2025-09')
+        self.put('_other/saved/2024/sent.jpg', 'sent', '2024-05')
+        self.put('_other/saved/undated/meme.jpg', 'meme')
+        self.sync_dates()
+
+    def move(self, rels, to):
+        self.app.jobs.start_refile(rels, to)
+        for _ in range(200):
+            job = self.app.jobs.status()
+            if job['state'] != 'running':
+                self.assertEqual(job['state'], 'done', job)
+                return job['result']
+            time.sleep(0.02)
+        self.fail('the job never finished')
+
+    def test_events_and_other_folders_are_listed_with_their_counts(self):
+        found = browse.folders(self.cfg)
+        self.assertEqual([(e['path'], e['photos']) for e in found['events']],
+                         [('library/2025/10/2025_10_Peru', 1), ('library/2025/09/2025_09_Japan', 4)])
+        self.assertEqual([(o['path'], o['photos']) for o in found['other']], [('_other/saved', 2)])
+
+    def test_a_folder_lists_a_live_photo_once_and_counts_each_day(self):
+        page = browse.files(self.cfg, 'library/2025/09/2025_09_Japan')
+        self.assertEqual([(f['name'], f['live']) for f in page['files']], [('IMG_1.HEIC', True), ('IMG_2.JPG', False), ('IMG_3.JPG', False)])
+        self.assertEqual((page['total'], page['by'], sum(page['groups'].values())), (3, 'day', 3))
+        other = browse.files(self.cfg, '_other/saved')
+        self.assertEqual((other['by'], other['groups']), ('year', {'2024': 1, 'none': 1}))
+        self.assertEqual([f['name'] for f in browse.files(self.cfg, '_other/saved', group='none')['files']], ['meme.jpg'])
+        for rel in ('library/2025/09', '_inbox', '../x', 'library'):
+            with self.assertRaises(ValueError):
+                browse.files(self.cfg, rel)
+
+    def test_a_photo_moves_to_another_event_with_its_clip_and_sidecar_and_undo_puts_it_back(self):
+        before = self.tree()
+        result = self.move(['library/2025/09/2025_09_Japan/IMG_1.HEIC', 'library/2025/09/2025_09_Japan/IMG_2.JPG'], {'folder': 'library/2025/10/2025_10_Peru'})
+        self.assertEqual(result['failed'], [])
+        self.assertEqual([t for t in self.tree() if 'Peru' in t],
+                         ['library/2025/10/2025_10_Peru/IMG_1.HEIC', 'library/2025/10/2025_10_Peru/IMG_1.HEIC.xmp', 'library/2025/10/2025_10_Peru/IMG_1.MOV',
+                          'library/2025/10/2025_10_Peru/IMG_2.JPG', 'library/2025/10/2025_10_Peru/IMG_2_1.JPG'])    # the name there is not overwritten
+        run = self.app.jobs.run(result['run'])
+        self.assertEqual(run['kind'], 'refile')
+        core.undo_run(self.cfg, run)
+        self.assertEqual(self.tree(), before)
+
+    def test_photos_become_an_event_of_their_own_named_like_the_others(self):
+        self.move(['library/2025/09/2025_09_Japan/IMG_3.JPG'], {'event': 'Mt Fuji'})                   # its own month
+        self.assertIn('library/2025/10/2025_10_Mt_Fuji/IMG_3.JPG', self.tree())
+        self.move(['_other/saved/undated/meme.jpg'], {'event': 'Party', 'month': '2024-12'})           # no date: the month is given
+        self.assertIn('library/2024/12/2024_12_Party/meme.jpg', self.tree())
+        with self.assertRaises(ValueError):
+            self.app.jobs.start_refile(['_other/saved/2024/sent.jpg'], {'event': 'X', 'month': '24-1'})
+
+    def test_loose_files_by_each_photos_own_month_and_leaves_what_has_no_date(self):
+        result = self.move(['library/2025/09/2025_09_Japan/IMG_3.JPG', '_other/saved/2024/sent.jpg', '_other/saved/undated/meme.jpg'], {'loose': True})
+        self.assertEqual([f['src'] for f in result['failed']], ['_other/saved/undated/meme.jpg'])
+        tree = self.tree()
+        self.assertIn('library/2025/10/IMG_3.JPG', tree)
+        self.assertIn('library/2024/05/sent.jpg', tree)
+        self.assertIn('_other/saved/undated/meme.jpg', tree)
+
+    def test_photos_go_to_other_by_year_and_to_trash_under_where_they_were(self):
+        self.move(['library/2025/09/2025_09_Japan/IMG_2.JPG'], {'other': 'screenshots'})
+        self.move(['library/2025/09/2025_09_Japan/IMG_3.JPG'], {'trash': True})
+        tree = self.tree()
+        self.assertIn('_other/screenshots/2025/IMG_2.JPG', tree)
+        self.assertIn('_trash/library/2025/09/2025_09_Japan/IMG_3.JPG', tree)
+
+    def test_only_filed_photos_move_and_only_to_a_real_place(self):
+        self.put('_inbox/loose/new.jpg', 'new', '2025-09')
+        japan = 'library/2025/09/2025_09_Japan/IMG_2.JPG'
+        for rels, to in (([japan], {}), ([japan], {'folder': 'library/2025/09/Nowhere'}), ([japan], {'folder': '_inbox/loose'}),
+                         ([japan], {'other': 'memes'}), (['_inbox/loose/new.jpg'], {'trash': True}), (['../x.jpg'], {'trash': True}),
+                         ([], {'trash': True}), ([japan], {'folder': 'library/2025/09/2025_09_Japan'})):
+            with self.assertRaises(ValueError, msg=(rels, to)):
+                self.app.jobs.start_refile(rels, to)
+        self.assertIsNone(self.app.jobs.status())
+
+    def test_the_routes_list_and_move(self):
+        call = lambda m, p, body=None, query=None: self.app.route(m, p, query or {}, body or {})
+        self.assertEqual(len(call('GET', '/api/filed')[1]['events']), 2)
+        self.assertEqual(call('GET', '/api/filed/files', query={'path': ['_other/saved']})[1]['total'], 2)
+        self.assertEqual(call('POST', '/api/filed/move', {'paths': ['_other/saved/2024/sent.jpg'], 'to': {'loose': True}})[0], 202)
 
 
 class Pairs(unittest.TestCase):

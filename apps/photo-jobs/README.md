@@ -213,6 +213,20 @@ dates inside the files are wrong (a camera clock reset to 2016), **Fix the dates
 opens Find & edit on that folder, where the real date can be written into them; scan the Inbox
 again and the event files under its new month.
 
+## Events: a second look at what is filed
+
+The **Events** tab lists every event folder in the library, newest first, and the folders under
+`_other/`, each with a cover and a count. Open one to see its photos oldest first, with a chip per
+day (per year in `_other/`) to look at one alone. A Live Photo is one tile.
+
+Tick the photos that do not belong and **Move…** sends them to another event, to a new event
+(named `YYYY_MM_Words` like the rest; the month defaults to the earliest ticked photo's), loose
+into `library/<year>/<month>` by each photo's own date, to `_other/screenshots` or `_other/saved`,
+or to `_trash`. A clip goes with its still and a sidecar with its photo; a name already at the
+destination gets `_1`. Each move is one run in History with Undo, and Immich is asked to rescan.
+This is also the way back for a real photo the sorter took for a saved picture: open
+`_other/saved`, tick it, and move it to an event or loose.
+
 ## Seeing the photos
 
 Every row with a photo shows a thumbnail; click it to open the photo large. On a duplicate row
@@ -293,7 +307,8 @@ a second lock so that reaching the container's port directly gets nothing.
 `GET|PATCH /api/plans/<id>`, `GET /api/plans/<id>/moves`,
 `GET /api/plans/<id>/groups`, `GET /api/plans/<id>/items` (Immich), `GET /api/immich`,
 `POST /api/plans/<id>/apply` (a delete plan needs `{"confirm": "DELETE"}`), `GET /api/runs`,
-`GET /api/runs/<id>`, `POST /api/runs/<id>/undo`. One job (scan, apply or undo)
+`GET /api/runs/<id>`, `POST /api/runs/<id>/undo`, `GET /api/filed`, `GET /api/filed/files`,
+`POST /api/filed/move`. One job (scan, apply or undo)
 runs at a time; a second request gets 409.
 
 ## Tests

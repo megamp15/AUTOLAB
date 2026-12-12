@@ -228,6 +228,15 @@
   button.selbtn { background:transparent; color:inherit; border:1px solid var(--line); border-radius:4px; padding:6px 10px; font:inherit; font-size:12.5px; }
   button.selbtn:hover, button.selbtn[aria-expanded="true"] { border-color:var(--fg); } button.selbtn:focus-visible { outline:1px dashed var(--dim); outline-offset:3px; }
   .shots .empty { grid-column:1 / -1; }
+  .shot.folder { cursor:pointer; }
+  .shot.folder:hover { border-color:var(--fg); }
+  .shots h3 { grid-column:1 / -1; margin:10px 0 0; font:500 13px 'Space Grotesk',sans-serif; }
+  .pick { max-height:240px; overflow:auto; border:1px solid var(--line); border-radius:4px; margin-top:8px; }
+  .pick button { display:flex; gap:10px; width:100%; text-align:left; color:inherit; background:none; border:0; border-top:1px solid var(--line); padding:7px 10px; font:inherit; font-size:12.5px; cursor:pointer; }
+  .pick button:first-child { border-top:0; }
+  .pick button:hover { background:var(--soft); }
+  .pick button.on { background:var(--fg); color:var(--bg); }
+  .pick small { margin-left:auto; font:10.5px 'IBM Plex Mono',monospace; opacity:.7; }
   .stickybar { position:sticky; top:0; z-index:5; background:var(--bg); padding:2px 0 4px; margin-bottom:6px; }
   .stickybar .toolbar { margin-bottom:6px; }
   .picker { user-select:none; -webkit-user-select:none; }
@@ -289,6 +298,7 @@
       <button type="button" role="tab" data-tab="inbox" aria-selected="true">Inbox</button>
       <button type="button" role="tab" data-tab="duplicates" aria-selected="false">Duplicates</button>
       <button type="button" role="tab" data-tab="nodate" aria-selected="false">No date<small id="nodate-count"></small></button>
+      <button type="button" role="tab" data-tab="filed" aria-selected="false">Events</button>
       <button type="button" role="tab" data-tab="meta" aria-selected="false">Find &amp; edit</button>
       <button type="button" role="tab" data-tab="albums" aria-selected="false">Albums</button>
       <button type="button" role="tab" data-tab="immich" aria-selected="false">Immich trash</button>
@@ -314,15 +324,16 @@
   const $ = (s, r = document) => r.querySelector(s);
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
   const clamp = v => v < 0 ? 0 : v > 1 ? 1 : v;
-  const KIND_LABEL = { screenshot: 'screenshot', saved: 'saved picture', trip: 'event', stay: 'stays', trash: 'to _trash', sorted: 'dated', folder: 'your folder', 'no date': 'no date', event: 'event', merged: 'merged', duplicate: 'duplicate', sidecar: 'sidecar' };
+  const KIND_LABEL = { screenshot: 'screenshot', saved: 'saved picture', trip: 'event', stay: 'stays', refile: 'moved', trash: 'to _trash', sorted: 'dated', folder: 'your folder', 'no date': 'no date', event: 'event', merged: 'merged', duplicate: 'duplicate', sidecar: 'sidecar' };
   const fmtGiB = b => b >= 1073741824 ? (b / 1073741824).toFixed(1) + ' GiB' : b >= 1048576 ? (b / 1048576).toFixed(b >= 1.05e7 ? 0 : 1) + ' MiB' : Math.max(1, Math.round(b / 1024)) + ' KiB';
   const ago = t => { const s = Date.now() / 1000 - t; return s < 90 ? 'just now' : s < 5400 ? Math.round(s / 60) + ' min ago' : s < 129600 ? Math.round(s / 3600) + ' h ago' : new Date(t * 1000).toLocaleDateString([], { month: 'short', day: 'numeric' }); };
 
-  const TABS = ['inbox', 'duplicates', 'nodate', 'meta', 'albums', 'immich', 'history'];
+  const TABS = ['inbox', 'duplicates', 'nodate', 'filed', 'meta', 'albums', 'immich', 'history'];
   const state = { tab: location.hash.slice(1) || 'inbox', status: null, job: null, dark: true, runs: [], immichInfo: null, activity: [], loading: {},
                   sort: { plan: null, rows: [], total: 0, shown: 0, filter: { kind: '', pair: false, video: false, types: [], q: '', moment: '', ticked: false }, done: null, view: 'files', moments: [], mtotal: 0, last: null },
                   dupes: { plan: null, groups: [], total: 0, q: '', scope: '', done: null },
                   nodate: { files: null, checked: new Set(), q: '', date: '', time: '12:00', done: null, failed: [], view: 'tiles', filter: 'all' },
+                  filed: { list: null, open: '', page: null, group: '', checked: new Set(), q: '', done: null, failed: [], more: false },
                   meta: { q: '', folder: '', kind: '', files: null, total: 0, folders: [], info: {}, checked: new Set(), ref: null, done: null, failed: [],
                           form: { date: '', time: '', loc: '', desc: '', dayOnly: true, copyLoc: true, copyDate: false, copyDesc: false } },
                   immich: { plan: null, rows: [], total: 0, selected: 0, selectable: 0, filter: { status: '', live: false, q: '' }, done: null },
@@ -572,6 +583,7 @@
     else if (j.kind === 'plan-immich') { await loadImmich(j.result.plan); }
     else if (j.kind === 'meta-edit') { Object.assign(state.meta, { done: j.result.run, failed: j.result.failed || [], info: {} }); }
     else if (j.kind === 'trash') { Object.assign(state.nodate, { done: j.result.run, failed: j.result.failed || [], files: null }); state.nodate.checked.clear(); }
+    else if (j.kind === 'refile') { Object.assign(state.filed, { done: j.result.run, failed: j.result.failed || [], list: null, page: null }); state.filed.checked.clear(); }
     else if (j.kind === 'set-date') { Object.assign(state.nodate, { done: j.result.run, failed: j.result.failed || [], files: null }); state.nodate.checked.clear(); }
     else if (j.kind === 'apply' && state.sort.plan && state.sort.plan.id === j.plan) {
       const s = state.sort;
@@ -598,6 +610,7 @@
       }
       side.done = j.result.run;
     }
+    if (j.kind !== 'refile') Object.assign(state.filed, { list: null, page: null });   // an apply or an undo may have moved filed photos
     await refresh();
     render();
   }
@@ -606,9 +619,9 @@
     chip.hidden = !j || j.state !== 'running';
     if (!chip.hidden) chip.innerHTML = '<span class="dot on"></span> ' + (j.message || j.kind).toUpperCase();
   }
-  const JOB_NOW = { 'meta-edit': 'writing metadata', 'plan-sort': 'the Inbox scan', 'plan-duplicates': 'the duplicates scan', 'plan-immich': 'reading Immich’s trash', apply: 'applying a plan', undo: 'undoing a run', 'set-date': 'writing dates', trash: 'moving to _trash' };
-  const JOB_DID = { 'meta-edit': 'Edited metadata', 'plan-sort': 'Scanned the inbox', 'plan-duplicates': 'Scanned for duplicates', 'plan-immich': 'Read Immich’s trash', apply: 'Applied a plan', undo: 'Undid a run', 'set-date': 'Wrote dates', trash: 'Moved photos to _trash' };
-  const RUN_WHAT = { trash: 'Moved to _trash', duplicates: 'Duplicates handled', immich: 'Immich trash removed', sort: 'Inbox sorted', 'set-date': 'Dates written', metadata: 'Metadata edited' };
+  const JOB_NOW = { 'meta-edit': 'writing metadata', 'plan-sort': 'the Inbox scan', 'plan-duplicates': 'the duplicates scan', 'plan-immich': 'reading Immich’s trash', apply: 'applying a plan', undo: 'undoing a run', 'set-date': 'writing dates', trash: 'moving to _trash', refile: 'moving filed photos' };
+  const JOB_DID = { 'meta-edit': 'Edited metadata', 'plan-sort': 'Scanned the inbox', 'plan-duplicates': 'Scanned for duplicates', 'plan-immich': 'Read Immich’s trash', apply: 'Applied a plan', undo: 'Undid a run', 'set-date': 'Wrote dates', trash: 'Moved photos to _trash', refile: 'Moved filed photos' };
+  const RUN_WHAT = { refile: 'Filed photos moved', trash: 'Moved to _trash', duplicates: 'Duplicates handled', immich: 'Immich trash removed', sort: 'Inbox sorted', 'set-date': 'Dates written', metadata: 'Metadata edited' };
   const n0 = v => (v || 0).toLocaleString();
   function found(a) {
     const st = a.stats || {};
@@ -746,7 +759,7 @@
     fit(false);
     document.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === state.tab)));
     main.replaceChildren();
-    ({ inbox: viewInbox, duplicates: viewDupes, nodate: viewNoDate, meta: viewMeta, albums: viewAlbums, immich: viewImmich, history: viewHistory })[state.tab]();
+    ({ inbox: viewInbox, duplicates: viewDupes, nodate: viewNoDate, filed: viewFiled, meta: viewMeta, albums: viewAlbums, immich: viewImmich, history: viewHistory })[state.tab]();
     const p = progressBlock(); if (p) main.prepend(p);
     if (keep && sortUI && state.sort.view === keep.view) sortUI.body.scrollTop = keep.top;
     saveUI();
@@ -1287,6 +1300,146 @@
       try { await refreshPlan(d); await fetchGroups(false); u.list.replaceChildren(); d.groups.forEach(addGroup); }
       catch (reloadError) { fail(reloadError); }
     } finally { u.panel.inert = false; paintDupes(); }
+  }
+
+  // ---- Events: what is already filed --------------------------------------------------------------
+  const sameErr = e => /not a folder/.test(e.message);
+  async function loadFiled() {
+    try { state.filed.list = await api('/filed'); } catch (e) { state.filed.list = { events: [], other: [] }; fail(e); }
+    if (state.tab === 'filed') render();
+  }
+  async function loadFolder(append) {
+    const F = state.filed;
+    try {
+      const page = await api('/filed/files?' + qs({ path: F.open, group: F.group, offset: append ? F.page.files.length : 0, limit: 400 }));
+      if (append) page.files = F.page.files.concat(page.files);
+      F.page = page;
+    } catch (e) { if (F.group && !append) { F.group = ''; return loadFolder(); } F.open = ''; F.page = null; if (!sameErr(e)) fail(e); }   // an emptied folder is gone: back to the list
+    if (state.tab === 'filed') render();
+  }
+  const openFiled = path => { Object.assign(state.filed, { open: path, page: null, group: '', done: null, failed: [] }); state.filed.checked.clear(); render(); };
+  const dayLabel = g => g === 'none' ? 'No date' : g.length === 4 ? g : new Date(g + 'T12:00').toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
+  function viewFiled() {
+    const F = state.filed;
+    if (F.open) return viewFolder();
+    if (F.list === null) { const p = el('section', 'panel compact'); p.append(el('h2', null, 'Events'), el('p', 'muted', 'Counting what is filed…')); main.append(p); loadFiled(); return; }
+    const { events, other } = F.list, sum = l => l.reduce((n, e) => n + e.photos, 0);
+    main.append(headPanel({
+      title: 'Events', text: 'Every event folder in the library, and what was set aside in _other. Open one to look through it, then move the photos that belong in another event, in an event of their own, loose in their month, or out of the library.',
+      label: 'Reload', action: () => { F.list = null; render(); },
+      stats: [[events.length, 'events'], [sum(events), 'photos in events'], ...other.map(o => [o.photos, `in _other/${o.folder}`, 'Set aside: Immich does not show these'])] }));
+    const done = doneBanner(F); if (done) { done.style.marginTop = '12px'; main.append(done); }
+    const panel = el('div', 'panel'); panel.style.marginTop = '12px';
+    const tools = el('div', 'toolbar'); tools.append(searchBox(F.q, v => { F.q = v; render(); }));
+    const grid = el('div', 'shots'), q = F.q.toLowerCase();
+    const card = (e, title, sub) => {
+      const c = el('div', 'shot folder'); c.title = e.path; c.tabIndex = 0; c.setAttribute('role', 'button');
+      c.append(thumb(e.path, () => openFiled(e.path), { folder: true, w: 640 }), el('div', 'name', title), el('div', 'meta', sub));
+      c.onclick = () => openFiled(e.path); c.onkeydown = k => { if (k.key === 'Enter' || k.key === ' ') { k.preventDefault(); openFiled(e.path); } };
+      return c;
+    };
+    const n = e => `${e.photos.toLocaleString()} photo${e.photos === 1 ? '' : 's'}`;
+    const shownOther = other.filter(o => !q || o.path.toLowerCase().includes(q)), shownEvents = events.filter(e => !q || e.folder.toLowerCase().includes(q));
+    let year = '';
+    shownEvents.forEach(e => { if (e.month.slice(0, 4) !== year) { year = e.month.slice(0, 4); grid.append(el('h3', null, year)); } grid.append(card(e, e.folder, n(e))); });
+    if (shownOther.length) { grid.append(el('h3', null, 'Set aside in _other · not in Immich')); shownOther.forEach(o => grid.append(card(o, o.folder, n(o)))); }
+    if (!shownEvents.length && !shownOther.length) grid.append(el('div', 'empty', events.length || other.length ? 'Nothing matches.' : 'No event folders yet.'));
+    panel.append(tools, grid); main.append(panel);
+  }
+  function viewFolder() {
+    const F = state.filed, back = el('button', 'btn quiet', '← All events'); back.type = 'button'; back.onclick = () => { F.open = ''; F.page = null; F.checked.clear(); render(); };
+    const head = el('section', 'panel compact'), top = el('div', 'row'), t = el('div', 'grow');
+    t.append(el('h2', null, F.open.split('/').pop()), el('p', 'muted', F.page ? `${F.page.total.toLocaleString()} photos and videos in ${F.open}. A Live Photo is one tile; its clip moves with it.` : 'Reading the folder…'));
+    top.append(t, back); head.append(top); main.append(head);
+    if (!F.page) { loadFolder(); return; }
+    const done = doneBanner(F); if (done) { done.style.marginTop = '12px'; main.append(done); }
+    if (F.failed.length) {
+      const bad = el('div', 'note bad'); bad.append(el('div', null, `${F.failed.length} did not move:`), ...F.failed.slice(0, 8).map(f => el('div', 'mono', `${f.src.split('/').pop()}: ${f.note}`)));
+      main.append(bad);
+    }
+    const panel = el('div', 'panel'); panel.style.marginTop = '12px';
+    const bar = el('div', 'stickybar'), tools = el('div', 'toolbar'), all = el('input', 'tick'), count = el('span', 'muted'), move = el('button', 'btn primary'), days = el('div', 'chips');
+    all.type = 'checkbox'; all.title = 'Tick or untick every photo shown'; move.type = 'button';
+    const pick = g => { F.group = g; F.page = null; render(); };
+    days.append(chip('All', F.page.total, !F.group, () => pick(''), F.page.by === 'day' ? 'Every day of the event' : 'Every year'),
+      ...Object.entries(F.page.groups).map(([g, c]) => chip(dayLabel(g), c, F.group === g, () => pick(F.group === g ? '' : g), 'Show only these')));
+    tools.append(all, count, spacer(), move); bar.append(tools, days);
+    const shown = F.page.files, cards = new Map(), at = new Map(shown.map((f, i) => [f.path, i]));
+    let anchor = null;
+    const ticked = () => [...F.checked];
+    const paint = () => {
+      const on = shown.filter(f => F.checked.has(f.path)).length, n = F.checked.size;
+      all.checked = shown.length > 0 && on === shown.length; all.indeterminate = on > 0 && on < shown.length;
+      count.textContent = `${n.toLocaleString()} ticked · ${shown.length.toLocaleString()} of ${F.page.matching.toLocaleString()} shown`;
+      move.textContent = n ? `Move ${n.toLocaleString()}…` : 'Move…'; move.disabled = busy() || !n;
+      cards.forEach((c, path) => { c.card.classList.toggle('on', F.checked.has(path)); c.box.checked = F.checked.has(path); });
+    };
+    const mark = (f, on, shift) => {
+      if (shift && anchor !== null) { const [x, y] = [anchor, at.get(f.path)].sort((p, q) => p - q); shown.slice(x, y + 1).forEach(g => (on ? F.checked.add(g.path) : F.checked.delete(g.path))); }
+      else (on ? F.checked.add(f.path) : F.checked.delete(f.path));
+      anchor = at.get(f.path); paint();
+    };
+    const body = el('div', 'shots picker');
+    shown.forEach(f => {
+      const card = el('div', 'shot'), box = el('input', 'tick'); box.type = 'checkbox';
+      const when = f.taken ? new Date(f.taken.replace(' ', 'T')).toLocaleString([], { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'no date';
+      card.title = f.path;
+      card.append(box, thumb(f.path, () => openViewer([{ path: f.path, label: '' }], f.name), { w: 640 }), el('div', 'name', f.name), el('div', 'meta', when + (f.live ? ' · live' : '') + (f.video ? ' · video' : '')));
+      box.onclick = e => mark(f, box.checked, e.shiftKey);
+      card.onclick = e => { if (!e.target.closest('button, input, .thumb')) mark(f, !F.checked.has(f.path), e.shiftKey); };
+      cards.set(f.path, { card, box }); body.append(card);
+    });
+    if (!shown.length) body.append(el('div', 'empty', 'Nothing here.'));
+    dragSelect(body, { items: () => [...cards].map(([key, c]) => ({ el: c.card, key })), checked: F.checked, repaint: paint });
+    all.onchange = () => { shown.forEach(f => (all.checked ? F.checked.add(f.path) : F.checked.delete(f.path))); paint(); };
+    move.onclick = () => moveFiled(ticked(), shown.filter(f => F.checked.has(f.path)));
+    panel.append(bar, el('div', 'note', 'Click or drag a box across photos to tick them; hold Shift for a range. Pick a day to see it alone: ticks stay while you change days. Nothing moves until you choose where and confirm, and Undo in History puts it back.'), body);
+    if (shown.length < F.page.matching) { const more = el('button', 'btn quiet', `Show ${Math.min(400, F.page.matching - shown.length).toLocaleString()} more`); more.type = 'button'; more.style.marginTop = '12px'; more.onclick = () => { more.disabled = true; loadFolder(true); }; panel.append(more); }
+    main.append(panel); paint();
+  }
+  function moveFiled(paths, seen) {
+    const F = state.filed, s = paths.length === 1 ? '' : 's', inOther = F.open.startsWith('_other/');
+    const firstMonth = seen.map(f => f.taken.slice(0, 7)).filter(Boolean).sort()[0] || '';
+    const c = { how: 'folder', folder: '', q: '', name: '', month: firstMonth, other: inOther && F.open.includes('screenshots') ? 'saved' : 'screenshots' };
+    const events = (F.list ? F.list.events : []).filter(e => e.path !== F.open);
+    const draw = () => {
+      dlg.replaceChildren(el('h2', null, `Move ${paths.length.toLocaleString()} photo${s}`));
+      const hows = segmented([['folder', 'Another event', 'Into an event folder that exists'], ['event', 'New event', 'A new event folder for these'], ['loose', 'Loose', 'In the library by month, in no event'],
+                              ['other', '_other', 'Out of the library: Immich stops showing them'], ['trash', '_trash', 'To look over and empty yourself']], c.how, v => { c.how = v; draw(); });
+      const detail = el('div'); detail.style.cssText = 'margin-top:14px;min-height:96px';
+      const go = el('button', 'btn primary', 'Move'), cancel = el('button', 'btn quiet', 'Cancel'); cancel.onclick = () => dlg.close();
+      const ready = () => { go.disabled = (c.how === 'folder' && !c.folder) || (c.how === 'event' && (!c.name.trim() || !/^\d{4}-(0[1-9]|1[0-2])$/.test(c.month))); };
+      const text = t => { const p = el('p', 'muted', t); p.style.margin = '0'; return p; };
+      if (c.how === 'folder') {
+        const find = el('input', 'field'), list = el('div', 'pick'); find.placeholder = 'Find an event'; find.value = c.q; find.autocomplete = 'off'; find.spellcheck = false; find.style.width = '100%'; find.setAttribute('aria-label', 'Find an event');
+        const fill = () => { list.replaceChildren(...events.filter(e => !c.q || e.folder.toLowerCase().includes(c.q.toLowerCase())).map(e => {
+          const b = el('button', e.path === c.folder ? 'on' : ''); b.type = 'button'; b.append(el('span', null, e.folder), el('small', null, e.photos.toLocaleString()));
+          b.onclick = () => { c.folder = e.path; fill(); ready(); }; return b; }));
+          if (!list.children.length) list.append(text(events.length ? 'No event matches.' : 'Reload Events to list them.')); };
+        find.oninput = () => { c.q = find.value; fill(); }; fill(); detail.append(find, list);
+      } else if (c.how === 'event') {
+        const name = el('input', 'field'), month = el('input', 'field'), row = el('div', 'row'); row.style.gap = '8px';
+        name.placeholder = 'Name, like Mt Fuji'; name.value = c.name; name.autocomplete = 'off'; name.spellcheck = false; name.style.flex = '1'; name.setAttribute('aria-label', 'Event name');
+        month.placeholder = 'YYYY-MM'; month.value = c.month; month.style.width = '96px'; month.setAttribute('aria-label', 'Month of the event'); month.inputMode = 'numeric';
+        const where = text(''); where.style.marginTop = '10px';
+        const say = () => { const ok = /^\d{4}-(0[1-9]|1[0-2])$/.test(c.month), words = c.name.trim().replace(/[^\p{L}\p{N}_]+/gu, '_').replace(/^_+|_+$/g, '');
+          where.textContent = ok && words ? `Folder: library/${c.month.slice(0, 4)}/${c.month.slice(5)}/${/^(19|20)\d\d[_-](0[1-9]|1[0-2])[_-]/.test(words) ? words : c.month.replace('-', '_') + '_' + words}` : 'The folder starts with the year and month, so events sort by date.'; ready(); };
+        name.oninput = () => { c.name = name.value; say(); }; month.oninput = () => { c.month = month.value.trim(); say(); };
+        row.append(name, month); detail.append(row, where); say(); setTimeout(() => name.focus());
+      } else if (c.how === 'loose') detail.append(text('Each photo goes to library/<year>/<month> by its own date, in no event. A photo with no date inside it stays where it is.'));
+      else if (c.how === 'other') {
+        detail.append(segmented([['screenshots', 'screenshots', 'Screens, recordings and graphics'], ['saved', 'saved', 'Pictures sent to you or saved from an app']], c.other, v => { c.other = v; draw(); }));
+        const p = text(`They go to _other/${c.other}/<year>. Immich does not scan _other, so they leave it at the next library scan.`); p.style.marginTop = '10px'; detail.append(p);
+      } else detail.append(text('They go to _trash, under the folder they were in. Nothing is deleted: look through _trash and empty it yourself.'));
+      const row = el('div', 'row'); row.style.cssText = 'justify-content:flex-end;margin-top:18px';
+      go.onclick = async () => {
+        const to = c.how === 'folder' ? { folder: c.folder } : c.how === 'event' ? { event: c.name.trim(), month: c.month } : c.how === 'loose' ? { loose: true } : c.how === 'other' ? { other: c.other } : { trash: true };
+        dlg.close(); try { watchJob((await api('/filed/move', { method: 'POST', body: { paths, to } })).job); render(); } catch (e) { fail(e); }
+      };
+      row.append(cancel, go); dlg.append(hows, detail, row); ready();
+    };
+    draw(); dlg.showModal();
+    if (!F.list) api('/filed').then(l => { F.list = l; events.push(...l.events.filter(e => e.path !== F.open)); if (dlg.open && c.how === 'folder') draw(); }).catch(() => {});
   }
 
   // ---- No date --------------------------------------------------------------------------------------
