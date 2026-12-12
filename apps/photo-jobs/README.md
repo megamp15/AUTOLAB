@@ -277,6 +277,23 @@ stills and clips are both added. The Immich API key needs `asset.read`, `album.r
 permissions are used only to identify and queue a scan for the configured external library;
 Immich requires an admin-owned key for those library endpoints.
 
+## Browsing and uploading
+
+Inbox opens to its photos or the last open scan. Switch between Grid,
+Table and Moments while reviewing a scan. Use Events for filed photos
+and their move actions, and Folders to browse mounted NAS folders.
+Folders lists files one level at a time. The Inbox overview also gathers
+photos from its subfolders. Folder listings are paged and cached briefly
+on the server. Refresh reads the directory again. Photo thumbnails and
+video poster frames are generated on demand and cached under
+`STATE_DIR/thumbs`.
+
+Upload accepts photos, videos, sidecars and ZIP archives. Select related
+files together to keep their names and folder context for the scanner.
+Files are streamed in chunks and become visible in `_inbox/loose` after
+the whole file arrives. Uploaded files go through the regular scan and
+review before filing.
+
 ## Running it
 
 ```sh
@@ -284,7 +301,7 @@ Immich requires an admin-owned key for those library endpoints.
 python3 apps/photo-jobs/dev/demo.py /tmp/photo-demo 8099
 # open http://127.0.0.1:8099/#albums to try the album review/create flow
 
-# for real (needs exiftool on PATH)
+# for real (ExifTool for metadata, libvips and FFmpeg for previews)
 MEDIA_ROOT=/media STATE_DIR=/state PORT=8099 python3 -m photo_jobs.server
 ```
 
@@ -308,7 +325,7 @@ a second lock so that reaching the container's port directly gets nothing.
 `GET /api/plans/<id>/groups`, `GET /api/plans/<id>/items` (Immich), `GET /api/immich`,
 `POST /api/plans/<id>/apply` (a delete plan needs `{"confirm": "DELETE"}`), `GET /api/runs`,
 `GET /api/runs/<id>`, `POST /api/runs/<id>/undo`, `GET /api/filed`, `GET /api/filed/files`,
-`POST /api/filed/move`. One job (scan, apply or undo)
+`POST /api/filed/move`, `GET /api/browse`, `PUT|DELETE /api/upload`. One job (scan, apply or undo)
 runs at a time; a second request gets 409.
 
 ## Tests

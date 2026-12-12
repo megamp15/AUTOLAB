@@ -68,7 +68,7 @@ MEDIA = {'.jpg', '.jpeg', '.heic', '.heif', '.png', '.gif', '.webp', '.tif', '.t
          '.avi', '.mkv', '.3gp', '.mts', '.m2ts'}
 DATE_TAGS = ['DateTimeOriginal', 'SubSecDateTimeOriginal', 'CreationDate', 'CreateDate',
              'MediaCreateDate', 'TrackCreateDate', 'ContentCreateDate']
-SKIP = {'@eaDir', '#recycle', '#snapshot', '.DS_Store', 'Thumbs.db', '.stversions', '.stfolder'}
+SKIP = {'@eaDir', '#recycle', '#snapshot', '.DS_Store', 'Thumbs.db', '.stversions', '.stfolder', '.photo-jobs-uploads'}
 JUNK = {'.DS_Store', 'Thumbs.db', 'desktop.ini'}
 YEAR = re.compile(r'^\d{4}$')
 MONTH = re.compile(r'^(0[1-9]|1[0-2])$')

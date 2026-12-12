@@ -4,41 +4,29 @@ An AUTOLAB app for reviewing and running NAS photo workflows. One Expo,
 Expo Router, React Native Web and TypeScript frontend targets web and iOS.
 A separate Python API and worker manage durable jobs on Singularity.
 
-**Where it stands.** The web app exists: a small Python service (`photo_jobs/`)
-and one page (`web/index.html`) in the home page's design. It replaces the old
-`sort.py` and `dupes.py` scripts: plan, review, apply and undo, with Live
-Photos kept whole, plus deleting duplicates and reviewing Immich's trash. The Expo/iOS frontend is still deferred; it would use the
-same API. See `README.md` for how to run it and `docs/design/ui-references.md`
-for the saved references and agreed order.
+**Where it stands.** The web app runs on a small Python service
+(`photo_jobs/`) with a plain HTML, CSS and JavaScript interface (`web/`).
+It replaces the old `sort.py` and `dupes.py` scripts with preview, apply
+and undo. It also browses NAS folders, accepts uploads into the inbox,
+keeps Live Photos together, and reviews Immich's trash. The Expo/iOS
+frontend is deferred and would use the same API.
 
 ## Design constraints
 
-The user explicitly chose the existing design at home.lab.pmahir.space.
-Preserve that visual identity when changing frameworks or adding platforms.
-The incumbent implementation is
-`builders/ansible/roles/observability-stack/templates/homepage/index.html`.
+Use the COSMOS visual system for the web app. Photos fill the workspace
+under compact navigation and filters. Offer a grid for visual review and
+a table for comparing metadata. Keep Photo Jobs as its own AUTOLAB app.
 
-- Preserve the custom black hole animation. Reuse its implementation on web;
-  adapt the rendering layer for native where needed while preserving its
-  appearance, motion and interaction. Do not replace it with a stock effect.
-- Preserve the current dark palette, Space Grotesk and IBM Plex Mono typography,
-  thin borders, spacing character and restrained green/amber/red status colors.
-- Platform-specific buttons, navigation and other controls may adapt to native
-  interaction and accessibility conventions. They must still belong to the
-  same design system.
-- Component libraries provide behavior and accessible primitives. Their
-  default dashboard layouts, fonts, colors and styling are not the design brief.
-- Keep an appropriate reduced-motion version of the animation.
-- No native browser controls. Dropdowns, date and time pickers, checkboxes and the alert/confirm
-  popups look different in every browser and clash with this design, so the page has its own
-  (`UI.select`, `UI.date`, `UI.time`, `UI.check`, `notice()`, `ask()`). Use them for anything new;
-  never `<select>`, `<input type=date|time>`, `alert()` or `confirm()`.
-- Buttons are outlined and fill only on hover, everywhere. Filled white is reserved for a selected
-  state (a chosen chip, a picked day), not for the main action of a panel.
-- Calm UI: nothing pulses, blinks, or fades in on update. Progress is the bar (a sweep only
-  while the total is unknown) and a static dot. Never re-run an entrance animation when state
-  re-renders or a poll comes in; patch the existing element instead. Motion is for the black
-  hole and the first page load, not for status.
+- Use COSMOS's dark and light tokens, hairline borders, monospace control
+  labels and green for selected controls and the primary action.
+- Use the app's reusable selects, date and time fields and dialogs so the
+  controls look and behave consistently across browsers.
+- Use an inline loader during real work. Keep the gallery still while
+  updates arrive and honor reduced motion.
+- Keep browsing separate from applying a scan. Uploads land in the inbox
+  and enter the existing review workflow on the next scan.
+
+See `DESIGN.md` for how the visual system applies to this app.
 
 ## Workflow constraints
 

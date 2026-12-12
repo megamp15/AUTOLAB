@@ -2,8 +2,8 @@
 FROM python:3.12.16-alpine3.24
 
 # ExifTool reads and writes the recording dates; libvips (with HEIC) makes the thumbnails the
-# page shows. The service itself is the Python standard library.
-RUN apk add --no-cache exiftool vips-tools vips-heif
+# page shows. FFmpeg supplies video poster frames. The service itself is the Python standard library.
+RUN apk add --no-cache exiftool vips-tools vips-heif ffmpeg
 
 WORKDIR /app
 COPY photo_jobs ./photo_jobs

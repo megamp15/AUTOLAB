@@ -1370,13 +1370,53 @@ class PreviewRoutes(Library):
 
     def tearDown(self):
         self.srv.shutdown()
+        self.srv.server_close()
         super().tearDown()
 
-    def get(self, path, headers=None):
+    def request(self, method, path, body=None, headers=None):
         c = self.http.HTTPConnection('127.0.0.1', self.srv.server_port)
-        c.request('GET', path, headers=headers or {})
-        r = c.getresponse()
-        return r.status, dict(r.getheaders()), r.read()
+        try:
+            c.request(method, path, body=body, headers=headers or {})
+            r = c.getresponse()
+            return r.status, dict(r.getheaders()), r.read()
+        finally:
+            c.close()
+
+    def get(self, path, headers=None):
+        return self.request('GET', path, headers=headers)
+
+    def test_browse_inbox_refreshes_nested_files_and_filters_before_paginating(self):
+        self.put('_inbox/phone/A.JPG', 'A')
+        self.put('_inbox/phone/a.MOV', 'video')
+        self.put('_inbox/.photo-jobs-uploads/private.jpg', 'part')
+        url = '/api/browse?path=_inbox&q=a&type=jpg&limit=1'
+        page = json.loads(self.get(url)[2])
+        self.assertEqual([row['name'] for row in page['folders']], [])
+        self.assertEqual([row['path'] for row in page['files']], ['_inbox/phone/A.JPG'])
+        self.put('_inbox/phone/Another.jpg', 'image')
+        page = json.loads(self.get(url + '&refresh=1&offset=1')[2])
+        self.assertEqual((page['total'], len(page['files'])), (2, 1))
+
+    def test_upload_stages_chunks_then_publishes_without_overwriting(self):
+        batch = uuid.uuid4().hex
+        url = f'/api/upload?batch={batch}&name=phone.jpg'
+        folder = f'_inbox/loose/Upload {batch}'
+        self.assertEqual(self.request('PUT', url + '&size=4&offset=0', b'ab')[0], 200)
+        self.assertFalse((self.root / folder).exists())
+        self.assertEqual(core.loose_files(self.cfg), [])
+        self.assertEqual(self.request('PUT', url + '&size=4&offset=3', b'd')[0], 400)
+        status, _, body = self.request('PUT', url + '&size=4&offset=2', b'cd')
+        self.assertEqual((status, json.loads(body)['path']), (201, folder + '/phone.jpg'))
+        self.assertEqual(self.request('PUT', url + '&size=2&offset=0', b'xx')[0], 409)
+        self.assertEqual((self.root / folder / 'phone.jpg').read_bytes(), b'abcd')
+
+    def test_cancelled_upload_is_hidden_and_never_published(self):
+        url = f'/api/upload?batch={uuid.uuid4().hex}&name=phone.jpg'
+        self.assertEqual(self.request('PUT', url + '&size=4&offset=0', b'ab')[0], 200)
+        self.assertEqual(self.request('DELETE', url)[0], 200)
+        self.assertEqual(self.get('/api/browse?path=_inbox/.photo-jobs-uploads')[0], 400)
+        self.assertEqual(list((self.root / '_inbox/.photo-jobs-uploads').iterdir()), [])
+        self.assertEqual(core.loose_files(self.cfg), [])
 
     def test_a_preview_is_an_image_that_the_browser_may_cache(self):
         status, headers, body = self.get('/api/preview?path=a.jpg&w=240')
@@ -1403,7 +1443,7 @@ class PreviewRoutes(Library):
         self.assertEqual(self.get('/api/file?path=../state/plans')[0], 400)
         self.assertEqual(self.get('/api/file?path=..%2f..%2fetc%2fpasswd.jpg')[0], 400)
         self.assertEqual(self.get('/api/preview?path=missing.jpg')[0], 404)
-        self.assertEqual(self.get('/api/preview?path=clip.mov')[0], 404)      # a video has no thumbnail
+        self.assertEqual(self.get('/api/preview?path=clip.mov')[0], 404)      # the fake clip can't be decoded
         self.assertEqual(self.get('/api/info?path=notes.txt')[0], 400)
         self.assertEqual(self.get('/api/same?a=a.jpg&b=notes.txt')[0], 400)
 
@@ -2594,14 +2634,22 @@ class FiledPhotos(Library):
         self.assertIn('_trash/library/2025/09/2025_09_Japan/IMG_3.JPG', tree)
 
     def test_only_filed_photos_move_and_only_to_a_real_place(self):
-        self.put('_inbox/loose/new.jpg', 'new', '2025-09')
+        self.put('_trash/old.jpg', 'old', '2025-09')
         japan = 'library/2025/09/2025_09_Japan/IMG_2.JPG'
         for rels, to in (([japan], {}), ([japan], {'folder': 'library/2025/09/Nowhere'}), ([japan], {'folder': '_inbox/loose'}),
-                         ([japan], {'other': 'memes'}), (['_inbox/loose/new.jpg'], {'trash': True}), (['../x.jpg'], {'trash': True}),
+                         ([japan], {'other': 'memes'}), (['_trash/old.jpg'], {'loose': True}), (['../x.jpg'], {'trash': True}),
                          ([], {'trash': True}), ([japan], {'folder': 'library/2025/09/2025_09_Japan'})):
             with self.assertRaises(ValueError, msg=(rels, to)):
                 self.app.jobs.start_refile(rels, to)
         self.assertIsNone(self.app.jobs.status())
+
+    def test_an_inbox_photo_can_be_placed_by_hand_with_its_clip(self):
+        self.put('_inbox/phone/IMG_9.HEIC', 'still', '2025-09')
+        self.put('_inbox/phone/IMG_9.MOV', 'clip', '2025-09')
+        self.sync_dates()
+        self.move(['_inbox/phone/IMG_9.HEIC'], {'folder': 'library/2025/09/2025_09_Japan'})
+        self.assertIn('library/2025/09/2025_09_Japan/IMG_9.HEIC', self.tree())
+        self.assertIn('library/2025/09/2025_09_Japan/IMG_9.MOV', self.tree())
 
     def test_the_routes_list_and_move(self):
         call = lambda m, p, body=None, query=None: self.app.route(m, p, query or {}, body or {})
