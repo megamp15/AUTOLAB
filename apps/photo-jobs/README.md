@@ -24,7 +24,8 @@ The Inbox review is in date order, newest first, under a heading per month (**So
 moves per year; picking a year shows its months, picking a month its days, and the list narrows to
 what is picked, with headings one level finer. **From** and **to** take any two days. A move the
 scan read no time for (a duplicate, say) takes its month from the library folder it goes to or its
-kept copy is in; one with neither is under **No date**. Apply, Move to _trash and Select all act on
+kept copy is in; one with neither comes last, under a No date heading. Click a picked year again to
+see every year. Apply, Move to _trash and Select all act on
 what the dates show, like every other filter.
 
 **Moments** (beside Files, above the list) groups the loose photos by when they were taken: a run of

@@ -1325,11 +1325,7 @@
     for (const [d, n] of Object.entries(s.dates?.days || {})) for (const k of new Set([d.slice(0, 4), d.slice(0, 7), d])) sum[k] = (sum[k] || 0) + n;
     const keys = (len, under) => Object.keys(sum).filter(k => k.length === len && k.startsWith(under)).sort();
     const row = (list, label, up) => { const r = el('div', 'chips'); r.append(...list.map(k => chip(label(k), sum[k], at.startsWith(k), () => setSpan(at === k ? up : k), spanLabel(k)))); return r; };
-    const all = Object.keys(sum).filter(k => k.length === 4).reduce((n, k) => n + sum[k], 0) + (s.dates?.undated || 0);
-    const years = row(keys(4, '').reverse(), k => k, '');
-    years.prepend(chip('All dates', all, !at && !f.since && !f.until, () => setSpan(''), 'Every date'));
-    if (s.dates?.undated) years.append(chip('No date', s.dates.undated, at === 'none', () => setSpan(at === 'none' ? '' : 'none'), 'Moves the scan found no date for'));
-    const rows = [years];
+    const rows = [row(keys(4, '').reverse(), k => k, '')];          // the years; All and no date are the chips above
     if (at && at !== 'none') rows.push(row(keys(7, at.slice(0, 4)), k => MON[+k.slice(5) - 1], at.slice(0, 4)));
     if (at.length >= 7) rows.push(row(keys(10, at.slice(0, 7)), k => String(+k.slice(8)), at.slice(0, 7)));
     u.from.set(f.since && f.since.length === 10 ? f.since : ''); u.to.set(f.until && f.until.length === 10 ? f.until : '');
