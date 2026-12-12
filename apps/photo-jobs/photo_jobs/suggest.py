@@ -4,9 +4,11 @@ Two questions, both answered from facts ExifTool already read (date, GPS, camera
 
   kind_of      a screenshot or a saved image is not a photo you took. The library Immich shows is
                for trips, people and events, so those go to _other/ beside it.
-  suggestions  trips and busy days. A trip is a run of days with photos taken far from the places
-               you are usually at; a busy day is a day at home with many photos. Each is offered as
-               one event folder, YYYY_MM_Place, named after where most of its photos were taken.
+  suggestions  trips, nights out and busy days. A trip is a run of days with photos taken far from
+               the places you are usually at; a night out is an evening at home that runs late, counted
+               to five the next morning, with the evenings beside it; a busy day is a day at home with
+               many photos. Each is offered as one event folder: YYYY_MM_Place, named after where most
+               of its photos were taken, or YYYY_MM_DD_Night_Out for the evening it began.
 
 Nothing here touches the disk or moves a file: the sorter turns the answers into moves that are
 reviewed and ticked like any other.
@@ -33,6 +35,11 @@ AWAY_KM = 80         # further than this from every usual place is away
 TRIP_GAP = 2         # days without an away photo that end a trip
 TRIP_MIN = 25        # photos, to be worth an event
 DAY_MIN = 40         # photos on a day at home, to be worth a look
+NIGHT_FROM, NIGHT_END = 18, 5    # an evening out: from six until five the next morning, one night
+NIGHT_LATE = 22      # and it has a photo this late, or it is only dinner
+NIGHT_MIN = 6        # photos in one evening, to be worth an event
+NIGHT_JOIN = 4       # an evening beside a night out with this many joins it: a weekend
+OCCASIONS = {(10, 31): 'Halloween', (12, 31): 'New_Years_Eve', (7, 4): 'July_4th'}
 
 
 def kind_of(name, f):
@@ -57,6 +64,31 @@ def other_folder(kind, t):
 
 def _day(t):
     return datetime.date(int(t[:4]), int(t[5:7]), int(t[8:10]))
+
+
+def night_of(t):
+    """The evening a photo belongs to, as the day it began: 01:30 on Sunday is Saturday's night.
+    None for a photo taken in the daytime, or with no clock time."""
+    if len(t) < 13:
+        return None
+    hour = int(t[11:13])
+    if hour >= NIGHT_FROM:
+        return _day(t)
+    return _day(t) - datetime.timedelta(1) if hour < NIGHT_END else None
+
+
+def night_key(t):
+    """What the second answer of suggestions() calls the evening this photo was taken in, or None."""
+    night = night_of(t or '')
+    return f'night:{night}' if night else None
+
+
+def _night_name(nights):
+    """YYYY_MM_DD_Words for one night or a run of them, named for the occasion when a night is one."""
+    word = next((OCCASIONS[(d.month, d.day)] for d in nights if (d.month, d.day) in OCCASIONS), None)
+    if len(nights) > 1:
+        word = f'{word}_Weekend' if word else 'Nights_Out'
+    return f'{nights[0]:%Y_%m_%d}_{word or "Night_Out"}'
 
 
 def _cell(gps):
@@ -101,8 +133,9 @@ def suggestions(items, events=(), names=None):
     the same month goes into it instead of beside it. `names` are the names given to earlier
     suggestions, by the day they started.
 
-    Returns (list of suggestions, {day: suggestion id}). A suggestion is {'id', 'kind': 'trip' or
-    'day', 'start', 'end' (days, as text), 'name', 'where', 'folder' (an existing event's folder, or
+    Returns (list of suggestions, {day: suggestion id}); a night out is in the second under
+    night_key() of its photos, since it takes the evening and not the whole day. A suggestion is
+    {'id', 'kind': 'trip', 'night' or 'day', 'start', 'end' (days, as text), 'name', 'where', 'folder' (an existing event's folder, or
     None for a new one in the month it started), 'month': 'YYYY-MM', 'photos'}."""
     items = [x for x in items if x.get('t')]
     by_day = collections.Counter(_day(x['t']) for x in items)
@@ -144,13 +177,18 @@ def suggestions(items, events=(), names=None):
 
     out, of_day = [], {}
 
-    def add(kind, first, last, points):
-        photos = sum(n for d, n in by_day.items() if first <= d <= last)
-        if photos < (TRIP_MIN if kind == 'trip' else DAY_MIN):
-            return
+    def add(kind, first, last, points, nights=None):
+        if nights:
+            photos = sum(evening[d] for d in nights)
+        else:
+            photos = sum(n for d, n in by_day.items() if first <= d <= last)
+            if photos < (TRIP_MIN if kind == 'trip' else DAY_MIN):
+                return
         month = f'{first.year}-{first.month:02d}'
         name, where = _name(points, home_cc, month)
-        folder = existing(first, last)
+        if nights:
+            name, where = _night_name(nights), where or f'{first:%a %b} {first.day}'
+        folder = existing(first, last + datetime.timedelta(1 if nights else 0))
         mine = next((n for day, n in sorted((names or {}).items()) if str(first) <= day <= str(last)), None)
         if folder:
             name = folder.rsplit('/', 1)[-1]
@@ -161,13 +199,42 @@ def suggestions(items, events=(), names=None):
         s = {'id': f'{kind[0]}{len(out) + 1}', 'kind': kind, 'start': str(first), 'end': str(last), 'name': name,
              'where': where, 'folder': folder, 'month': month, 'photos': photos}
         out.append(s)
+        for d in nights or ():
+            of_day[f'night:{d}'] = s['id']
         d = first
-        while d <= last:
+        while d <= last and not nights:
             of_day[d] = s['id']
             d += datetime.timedelta(1)
 
     for run in runs:
         add('trip', run[0], run[-1], [g for d in run for g in away[d]])
+    evening, late, spots = collections.Counter(), set(), collections.defaultdict(list)
+    for x in items:                                      # the evenings at home, each counted to five the next morning
+        night = night_of(x['t'])
+        if night is None or _day(x['t']) in of_day:
+            continue
+        evening[night] += 1
+        if not NIGHT_END <= int(x['t'][11:13]) < NIGHT_LATE:
+            late.add(night)
+        if x.get('gps'):
+            spots[night].append(x['gps'])
+    out_on = {d for d, n in evening.items() if n >= NIGHT_MIN and d in late}
+    for d in sorted(out_on):                             # the evenings beside a night out are the same weekend
+        for step in (-1, 1):
+            side = d + datetime.timedelta(step)
+            while side not in out_on and evening[side] >= NIGHT_JOIN:
+                out_on.add(side)
+                side += datetime.timedelta(step)
+    group = []
+    for d in sorted(out_on) + [None]:
+        if group and (d is None or (d - group[-1]).days > 1):
+            add('night', group[0], group[-1], [g for x in group for g in spots[x]], group)
+            group = []
+        if d is not None:
+            group.append(d)
+    for x in items:                                      # a night out's photos are not a busy day's too
+        if f'night:{night_of(x["t"])}' in of_day and _day(x['t']) not in of_day:
+            by_day[_day(x['t'])] -= 1
     busy = sorted(d for d, n in by_day.items() if n >= DAY_MIN and d not in of_day and near.get(d))
     group = []
     for d in busy + [None]:

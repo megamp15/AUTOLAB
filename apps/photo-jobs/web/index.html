@@ -1501,7 +1501,7 @@
       s.manchor = c.id; momentsTick(ids, box.checked); };
     const main = el('div');
     main.append(el('h3', null, `${momentTitle(c)} · ${c.photos.toLocaleString()} photo${c.photos === 1 ? '' : 's'}`),
-      ...(c.suggest ? [el('div', 'where', `${c.suggest.kind === 'trip' ? 'Trip' : 'Busy day'} · ${c.suggest.where}`)] : []),
+      ...(c.suggest ? [el('div', 'where', `${{ trip: 'Trip', night: 'Night out' }[c.suggest.kind] || 'Busy day'} · ${c.suggest.where}`)] : []),
       el('div', 'muted', 'from ' + c.from.map(f => f === '_inbox' ? 'the inbox' : f === 'library' ? 'the library' : f).join(', ')));
     c.to.forEach(([d, n]) => main.append(el('div', 'where', '→ ' + d + (c.to.length > 1 ? ` (${n})` : ''))));
     c.also.forEach(([d, n]) => main.append(el('div', 'also', '+ copy in ' + d + (c.also.length > 1 || n < c.photos ? ` (${n})` : ''))));

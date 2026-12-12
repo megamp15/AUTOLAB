@@ -25,6 +25,8 @@ photo: it is offered for _other/screenshots/YYYY/, and a picture no camera made 
 (received, downloaded) for _other/saved/YYYY/. Immich scans only the library, so _other is out of
 its sight. Photos taken on a run of days far from the usual places are a trip: they are offered
 as one event, library/YYYY/MM/YYYY_MM_Place, or the event folder that already holds part of it.
+An evening at home that runs late is a night out, counted to five the next morning and joined with
+the evenings beside it: one event, library/YYYY/MM/YYYY_MM_DD_Night_Out (or _Halloween_Weekend).
 A busy day at home is only grouped (one moment), and becomes an event when it is given a name.
 A scan of the library as well (plan_sort(library=True)) asks the same of photos already filed
 loose in a month folder and of _no_date; event folders are left as they are. Every such move
@@ -451,8 +453,10 @@ class SortPlanner:
         if kind == 'screenshot':
             return 'screenshot', os.path.join(self.cfg.root, suggest.other_folder(kind, t or year)), 'a screenshot or a graphic, not a photo', None
         s = self.suggestions.get(self.of_day.get(t[:10])) if t else None
-        if s and (s['kind'] == 'trip' or s['folder']):      # a trip, or a day that already has its event folder
-            return 'trip', self.event_folder(s), f'trip: {s["where"]}', s
+        if t and not (s and s['kind'] == 'trip'):           # an evening at home belongs to its night out before its day
+            s = self.suggestions.get(self.of_day.get(suggest.night_key(t))) or s
+        if s and (s['kind'] in ('trip', 'night') or s['folder']):      # a trip, a night out, or a day that already has its event folder
+            return 'trip', self.event_folder(s), f'{"night out" if s["kind"] == "night" else "trip"}: {s["where"]}', s
         if kind == 'saved':
             return 'saved', os.path.join(self.cfg.root, suggest.other_folder(kind, t or year)), 'no camera and no place: received or downloaded', None
         return (None, None, None, s) if s else None

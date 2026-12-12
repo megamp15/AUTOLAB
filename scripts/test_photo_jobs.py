@@ -2593,6 +2593,29 @@ class TripsAndDays(Library):
         self.assertEqual(self.dst('library/2025/05/B1.JPG'), 'library/2025/05/2025_05_Eid_at_home/B1.JPG')
         self.assertEqual(self.dst('_inbox/phone/B0.JPG'), 'library/2025/05/2025_05_Eid_at_home/B0.JPG')
 
+    def test_a_late_evening_at_home_is_a_night_out_to_five_the_next_morning_with_the_evenings_beside_it(self):
+        for n in range(6):                                                         # Friday: a few, beside the night out
+            self.photo(f'_inbox/phone/F{n}.JPG', f'2026:10:30 20:{n:02d}:00', self.HOME)
+        for n in range(10):                                                        # Saturday evening, in the inbox and filed
+            self.photo(f'library/2026/10/S{n}.JPG' if n % 2 else f'_inbox/phone/S{n}.JPG', f'2026:10:31 21:{n:02d}:00', self.HOME)
+        for n in range(8):                                                         # and on past midnight
+            self.photo(f'_inbox/phone/M{n}.JPG', f'2026:11:01 02:{n:02d}:00', self.HOME)
+        self.photo('_inbox/phone/lunch.JPG', '2026:10:31 12:00:00', self.HOME)     # the same day, not the night
+        for n in range(16):                                                        # many photos over dinner: no night out
+            self.photo(f'_inbox/phone/D{n}.JPG', f'2026:03:03 18:{n:02d}:00', self.HOME)
+        self.scan()
+        nights = [s for s in self.plan['suggestions'].values() if s['kind'] == 'night']
+        self.assertEqual([(s['name'], s['start'], s['end'], s['photos']) for s in nights], [('2026_10_30_Halloween_Weekend', '2026-10-30', '2026-10-31', 24)])
+        event = 'library/2026/10/2026_10_30_Halloween_Weekend/'
+        self.assertEqual([self.dst(f'_inbox/phone/{f}.JPG') for f in ('F0', 'S0', 'M7')], [event + f'{f}.JPG' for f in ('F0', 'S0', 'M7')])
+        self.assertEqual(self.dst('library/2026/10/S1.JPG'), event + 'S1.JPG')
+        self.assertEqual(self.dst('_inbox/phone/lunch.JPG'), 'library/2026/10/lunch.JPG')
+        self.assertEqual(self.dst('_inbox/phone/D0.JPG'), 'library/2026/03/D0.JPG')
+        self.assertEqual(suggest.night_of('2026-11-01 04:59:00'), suggest._day('2026-10-31'))
+        self.assertIsNone(suggest.night_of('2026-11-01 05:00:00'))
+        self.call('PATCH', '/api/plans/p1', {'event': {'moment': nights[0]['id'], 'loose': True}})      # by month again, one click away
+        self.assertEqual(self.dst('_inbox/phone/M7.JPG'), 'library/2026/11/M7.JPG')
+
 
 class AmazonClips(Library):
     """Amazon Photos downloads a Live Photo's clip as IMG.mov.qt: the same pair, filed as .mov."""
