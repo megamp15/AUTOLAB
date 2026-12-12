@@ -179,8 +179,8 @@ class LivePhotos(Library):
                                   {'group_by': level, 'limit': '1', **query}.items()}, {})
             return result['date_groups']
 
-        self.assertEqual(groups('year'), {'2025': [2, 1], '2024': [2, 0]})
-        self.assertEqual(groups('month'), {'2025-05': [1, 0], '2025-06': [1, 1], '2024-03': [2, 0]})
+        self.assertEqual(groups('year'), {'2025': [2, 1], '2024': [1, 0]})
+        self.assertEqual(groups('month'), {'2025-05': [1, 0], '2025-06': [1, 1], '2024-03': [1, 0]})
         self.assertEqual(groups('year', **date_range), {'2025': [1, 1]})
 
     def test_moves_come_newest_or_oldest_first_with_a_live_photo_kept_together_and_no_date_last(self):
@@ -211,6 +211,17 @@ class LivePhotos(Library):
         self.assertEqual(names(sidecars=False), ['a.jpg'])
         self.assertEqual(names(sidecars=False, kind='sidecar'), ['a.jpg.xmp'])
         self.assertEqual(len({server.group_key(m) for m in plan['moves']}), 1)
+
+    def test_a_live_photo_is_listed_and_counted_once_by_its_still(self):
+        self.put('_inbox/loose/IMG_1.HEIC', 'a still', '2025-06')
+        self.put('_inbox/loose/IMG_1.MOV', 'its clip', '2025-06')
+        self.put('_inbox/loose/IMG_1.HEIC.xmp', 'meta')
+        self.sync_dates()
+        plan = core.plan_sort(self.cfg)
+        self.assertEqual(len(plan['moves']), 3)
+        self.assertEqual([os.path.basename(m['src']) for m in server.matching(plan, self.cfg, sidecars=False)], ['IMG_1.HEIC'])
+        self.assertEqual([os.path.basename(m['src']) for m in server.matching(plan, self.cfg, sidecars=False, pair=True)], ['IMG_1.HEIC'])
+        self.assertEqual(len({server.group_key(m) for m in plan['moves']}), 1)     # ticking the still ticks all three
 
 
 class OwnFolder(Library):
@@ -2388,7 +2399,7 @@ class Moments(Library):
         self.call('PATCH', '/api/plans/p1', {'filter': {'moment': k}, 'selected': False})
         self.assertEqual([c['selected'] for c in self.cards()], [0, 1])
         rows = self.call('GET', '/api/plans/p1/moves', query={'moment': [k]})
-        self.assertEqual((rows['total'], rows['selected']), (5, 0))     # 3 photos, a clip and a sidecar
+        self.assertEqual((rows['total'], rows['selected']), (3, 0))     # 3 photos; the clip and the sidecar go with theirs
 
     def test_an_old_plan_without_times_has_no_moments(self):
         for m in self.plan['moves']:
@@ -2588,7 +2599,7 @@ class TripsAndDays(Library):
         card = next(c for c in self.call('GET', '/api/plans/p1/moments')['moments'] if c['id'] == day['id'])
         self.assertEqual((card['photos'], card['event'], card['suggest']['kind']), (41, False, 'day'))
         whole = self.call('GET', '/api/plans/p1')                                 # what stays is not a row, nor is a sidecar
-        self.assertEqual(self.call('GET', '/api/plans/p1/moves')['total'], whole['moves'] - whole['stats']['kinds'].get('sidecar', 0))
+        self.assertEqual(self.call('GET', '/api/plans/p1/moves')['total'], whole['photos'])
         self.call('PATCH', '/api/plans/p1', {'event': {'moment': day['id'], 'name': 'Eid at home'}})
         self.assertEqual(self.dst('library/2025/05/B1.JPG'), 'library/2025/05/2025_05_Eid_at_home/B1.JPG')
         self.assertEqual(self.dst('_inbox/phone/B0.JPG'), 'library/2025/05/2025_05_Eid_at_home/B0.JPG')
@@ -2788,7 +2799,8 @@ class Api(Library):
         with self.assertRaises(ValueError):
             self.call('POST', f'/api/plans/{plan_id}/apply')
         _, listing = self.call('GET', f'/api/plans/{plan_id}/moves', query={'limit': ['2']})
-        self.assertEqual((listing['total'], len(listing['moves'])), (3, 2))
+        self.assertEqual((listing['total'], len(listing['moves'])), (2, 2))      # a Live Photo is one row
+        self.assertEqual((plan['photos'], plan['selected_photos']), (2, 0))
         # tick everything, untick IMG_2, then apply
         self.call('PATCH', f'/api/plans/{plan_id}', {'all': True})
         self.call('PATCH', f'/api/plans/{plan_id}', {'groups': ['m2'], 'selected': False})

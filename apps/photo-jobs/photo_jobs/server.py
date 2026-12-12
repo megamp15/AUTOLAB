@@ -40,6 +40,13 @@ def is_video_move(move):
     return previews.is_video(move['src']) and not (move.get('group') or '').startswith('pair:')
 
 
+def is_extra(move):
+    """A file that belongs to a photo and is not one itself: its sidecar, or the clip of a Live Photo.
+    It is ticked, moved and counted with its photo."""
+    group = move.get('group') or ''
+    return move['kind'] == 'sidecar' or (group.startswith('pair:') and group[5:] != move['src'])
+
+
 _MONTH_IN_PATH = re.compile(r'(?:^|/)((?:19|20)\d\d)/(0[1-9]|1[0-2])/')
 
 
@@ -90,8 +97,8 @@ def matching_filter(plan, cfg, f, dup=None):
 def matching(plan, cfg, kind='', pair=False, text='', dup=None, video=False, types=(), moment='', ticked=False, since='', until='', undated=False, sidecars=True, date_group=None):
     """The plan's moves that pass a filter: a kind, Live Photos only, videos only, some file types,
     one moment, only what is ticked, a span of dates or no date at all, and/or text in a path or reason.
-    Without `sidecars`, a photo's metadata file is left out unless that kind or one moment is asked for: it is ticked
-    and moved with its photo, so the page has no need to list it."""
+    Without `sidecars`, what only belongs to a photo is left out (its metadata file, a Live Photo's clip), unless
+    sidecars are the kind asked for: it is ticked and moved with its photo, so the page lists and counts photos."""
     pending = set(plan.get('pending', ()))       # queued to apply: gone from the list already
     moves = (dup or (lambda p: core.duplicate_moves(cfg, p)))(plan)[0] if plan['kind'] == 'duplicates' else [m for m in plan['moves'] if m['id'] not in pending]
     text, types = text.lower(), {t.lower() for t in types if t}
@@ -105,7 +112,7 @@ def matching(plan, cfg, kind='', pair=False, text='', dup=None, video=False, typ
             and (not ticked or (group_key(m) not in off_groups and m['kind'] not in off_kinds))
             and _dated(m, since, until, undated)
             and (date_group is None or move_date(m)[:date_group[0]] == date_group[1])
-            and (sidecars or kind == 'sidecar' or moment or m['kind'] != 'sidecar')
+            and (sidecars or (kind == 'sidecar' and m['kind'] == kind) or not is_extra(m))
             and (not text or text in m['src'].lower() or text in m['dst'].lower() or text in m['why'].lower())]
 
 
@@ -289,7 +296,12 @@ class App:
                 out['left'] = plan['left'][:200]
                 out['videos'] = sum(1 for x in plan['moves'] if is_video_move(x))
                 out['suggested'] = len({x['moment'] for x in plan['moves'] if x.get('moment') in (plan.get('suggestions') or {})})
-                out['types'] = dict(collections.Counter(t for x in plan['moves'] if x['kind'] != 'event' and (t := core.file_type(x['src']))))
+                out['types'] = dict(collections.Counter(t for x in plan['moves'] if x['kind'] != 'event' and not is_extra(x) and (t := core.file_type(x['src']))))
+                pending = set(plan.get('pending', ()))
+                photos = [x for x in plan['moves'] if x['kind'] != 'stay' and x['id'] not in pending and not is_extra(x)]
+                out['photos'] = len(photos)                # what the page counts: a Live Photo once, a sidecar never
+                out['photo_kinds'] = dict(collections.Counter(x['kind'] for x in photos))
+                out['selected_photos'] = sum(1 for x in core.selected_moves(plan, cfg) if not is_extra(x))
             else:
                 out['notes'] = plan['notes']
             if plan['kind'] != 'immich':
