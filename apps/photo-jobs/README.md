@@ -54,6 +54,10 @@ card in Moments, offered as one event, `library/YYYY/MM/YYYY_MM_Place`: the coun
 else the town most of its photos were taken in, from a list of towns shipped with the app (no
 network; a park gets its nearest town, so **Rename…** is on the card). A trip that already has an
 event folder for that month goes into it. A picture sent to you during a trip goes with the trip.
+An evening at home is a night out when it has six or more photos and one of them at ten or later;
+it is counted from six to five the next morning, so it is not cut at midnight, and an evening beside
+it with four or more photos joins it. It is offered as one event like a trip,
+`YYYY_MM_DD_Night_Out` (`_Nights_Out` for several, `_Halloween_Weekend`, `_New_Years_Eve`).
 A day at home with forty or more photos is grouped as one card and stays loose until
 **Make it an event…** names it. Event names always start with the year and month; type
 `Tame Impala` and the folder is `2026_09_Tame_Impala`. A name you give is offered again by the next
