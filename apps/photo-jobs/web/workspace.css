@@ -319,7 +319,7 @@ dialog#viewer[open] { display: grid; grid-template-columns: minmax(0, 1fr) 340px
 .date-rows { display: flex; flex-direction: column; gap: 6px; flex: 1 1 420px; min-width: 0; }
 .date-range { display: flex; align-items: center; gap: 8px; font-size: 12px; }
 .date-head { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; padding: 14px 2px 6px; border-bottom: 1px solid var(--soft); }
-.date-head .date-group-tick { width: 20px; height: 20px; border-color: var(--dim); }
+.media-grid .date-head .date-group-tick, .date-head .date-group-tick { position: static; width: 20px; height: 20px; border-color: var(--dim); }
 .date-head .date-group-tick:hover { border-color: var(--ok); }
 .date-fold { flex: 1; display: flex; align-items: baseline; gap: 10px; margin: 0; padding: 2px 0; border: 0; background: none; color: inherit; font: 600 13px/1.2 var(--mono); letter-spacing: .04em; text-align: left; cursor: pointer; }
 .date-head.shut .date-fold svg { transform: rotate(-90deg); }
