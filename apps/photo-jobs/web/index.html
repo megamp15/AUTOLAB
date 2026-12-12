@@ -916,6 +916,13 @@
   let viewerSequence = null, vw = null, vwToken = 0;
   const previewUrl = (it, w) => '/api/preview?' + qs({ path: it.path, w, ...(it.version ? { v: it.version } : {}) });
   const CHEV = d => `<svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`;
+  // The same rows stay in place from photo to photo: only the text in them changes, and a value that is
+  // missing shows a dash, so no line appears, disappears or moves while stepping.
+  function setFacts(dl, rows) {
+    const keys = rows.map(r => r[0]).join('|');
+    if (dl.dataset.keys !== keys) { dl.dataset.keys = keys; dl.replaceChildren(...rows.flatMap(([k]) => [el('dt', null, k), el('dd')])); }
+    dl.querySelectorAll('dd').forEach((dd, i) => { const v = String(rows[i][1] || '—'); if (dd.textContent !== v) { dd.textContent = v; dd.title = v; } });
+  }
   function viewerShell() {
     viewer.replaceChildren();
     const stage = el('div', 'vw-stage'), slot = el('div', 'vw-slot'), side = el('aside', 'vw-side');
@@ -927,7 +934,7 @@
     const head = el('div', 'vw-head'), title = el('h2'), close = actionButton('Close', () => viewer.close());
     const pos = el('div', 'mono muted vw-pos'), verdict = el('div', 'note'), tick = el('label', 'vw-tick'), box = el('input', 'tick'), tickText = el('span');
     box.type = 'checkbox'; tick.append(box, tickText);
-    const route = el('dl', 'facts'), facts = el('dl', 'facts'), open = el('a', 'btn quiet', 'Open original'); open.target = '_blank'; open.rel = 'noopener';
+    const route = el('dl', 'facts vw-route'), facts = el('dl', 'facts'), open = el('a', 'btn quiet', 'Open original'); open.target = '_blank'; open.rel = 'noopener';
     head.append(title, close); side.append(head, pos, verdict, tick, route, open, facts);
     stage.append(slot, prev, next); viewer.append(stage, side);
     return vw = { slot, prev, next, title, pos, verdict, tick, box, tickText, route, facts, open, img: null };
@@ -937,7 +944,7 @@
     viewerSequence = sequence;
     const u = vw && viewer.open ? vw : viewerShell(), token = ++vwToken, it = items[0], single = items.length === 1;
     const live = () => token === vwToken;
-    u.title.textContent = title;
+    u.title.textContent = title; u.title.title = title;
     u.prev.hidden = u.next.hidden = !sequence;
     if (sequence) { u.prev.disabled = sequence.index === 0; u.next.disabled = sequence.index === sequence.count - 1; }
     u.pos.textContent = sequence ? `${n0(sequence.index + 1)} of ${n0(sequence.count)} · ← → to step${it.tick ? ' · X to tick' : ''}` : '';
@@ -967,16 +974,16 @@
     }
     const folder = x => x.path.split('/').slice(0, -1).join('/') || 'media';
     const rows = single ? (it.rows || [['Folder', folder(it)]]) : items.map(x => [x.label || 'Copy', x.path]);
-    u.route.replaceChildren(...rows.filter(([, v]) => v).flatMap(([k, v]) => [el('dt', null, k), el('dd', null, v)]));
+    setFacts(u.route, rows);
     u.tick.hidden = !(single && it.tick);
     if (single && it.tick) { u.tickText.textContent = it.tick.label; u.box.checked = !!it.tick.get(); u.box.onchange = () => it.tick.set(u.box.checked); }
     u.open.hidden = !single || !!it.folder; u.open.href = '/api/file?' + qs({ path: it.path });
-    u.facts.replaceChildren();
-    if (single && !it.folder) api('/info?' + qs({ path: it.path })).then(f => {
-      if (!live()) return;
-      u.facts.replaceChildren(...[['Taken', f.taken], ['Size', fmtGiB(f.size)], ['Dimensions', f.width ? `${f.width} × ${f.height}` : ''], ['Camera', f.camera], ['Length', f.duration], ['File changed', fmtDate(f.modified)]]
-        .filter(([, v]) => v).flatMap(([k, v]) => [el('dt', null, k), el('dd', null, v)]));
-    }).catch(() => {});
+    const FACTS = ['Taken', 'Size', 'Dimensions', 'Camera', 'Length', 'File changed'];
+    u.facts.hidden = !single || !!it.folder;
+    if (!u.facts.dataset.keys) setFacts(u.facts, FACTS.map(k => [k, '']));      // the first photo: dashes until its facts arrive
+    if (single && !it.folder) api('/info?' + qs({ path: it.path })).then(f => {    // later photos: the old values stay until the new ones are here
+      if (live()) setFacts(u.facts, [['Taken', f.taken], ['Size', fmtGiB(f.size)], ['Dimensions', f.width ? `${f.width} × ${f.height}` : ''], ['Camera', f.camera], ['Length', f.duration], ['File changed', fmtDate(f.modified)]]);
+    }).catch(() => { if (live()) setFacts(u.facts, FACTS.map(k => [k, ''])); });
     u.verdict.hidden = single; u.verdict.className = 'note';
     if (!single) {
       u.verdict.textContent = 'Comparing the files byte by byte…';

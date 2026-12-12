@@ -277,3 +277,12 @@ dialog#viewer[open] { display: grid; grid-template-columns: minmax(0, 1fr) 340px
 .group .copy .tick { position: absolute; left: 7px; top: 7px; z-index: 1; }
 .group .copy .path { padding-left: 8px; overflow-wrap: anywhere; font-size: 11px; }
 .group .copy .keep { padding-right: 8px; }
+/* Every line in the viewer's side column has a fixed height, so text of a different length never moves the lines under it. */
+.vw-head h2 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vw-side .facts { line-height: 1.45; align-items: start; }
+.vw-side .facts dt, .vw-side .facts dd { height: 1.45em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vw-side .vw-route dt, .vw-side .vw-route dd { height: 2.9em; }
+.vw-side .vw-route dd { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.vw-side .facts:empty { display: none; }
+.vw-pos { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; height: 1.5em; }
+.vw-side .facts { grid-template-columns: 92px minmax(0, 1fr); }
