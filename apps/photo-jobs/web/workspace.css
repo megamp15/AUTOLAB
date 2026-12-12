@@ -295,6 +295,11 @@ dialog#viewer[open] { display: grid; grid-template-columns: minmax(0, 1fr) 340px
 .opening-layer.is-shield { color: rgb(196 205 220 / 62%); }
 .opening-layer.is-mirror { color: #ffc44d; text-shadow: 0 0 9px rgb(255 196 77 / 35%); }
 .opening-layer.is-rig { color: #fafafa; }
+.opening-layer.is-sea { color: #4d9dff; }
+.opening-layer.is-land { color: #45d483; }
+.opening-layer.is-mars { color: #ff5b3d; }
+.opening-layer.is-venus { color: #f3d9a2; }
+.opening-layer.is-mercury { color: #b8a792; }
 .opening-edge { display: none; position: fixed; z-index: 81; inset: 0; width: 100vw; height: 100dvh; pointer-events: none; overflow: visible; }
 .opening-edge polygon { fill: none; stroke: #ffc44d; stroke-width: 1.5; filter: drop-shadow(0 0 10px rgb(255 196 77 / 70%)); }
 .opening-log { position: absolute; top: 83%; left: 50%; width: min(calc(100% - 48px), 24rem); transform: translateX(-50%); display: grid; gap: 5px; font: 11px var(--mono); color: #a3a3a3; background: rgb(0 0 0 / 82%); padding: 8px 10px; }
