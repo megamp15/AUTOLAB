@@ -146,6 +146,42 @@ class LivePhotos(Library):
         self.assertEqual([m['src'] for m in server.matching(plan, self.cfg, video=True)], ['_inbox/loose/holiday.mp4'])
         self.assertEqual(len(server.matching(plan, self.cfg)), 4)
 
+    def dated_plan(self):
+        self.put('_inbox/loose/june.jpg', 'june', '2025-06')
+        self.put('_inbox/loose/IMG_1.HEIC', 'still', '2024-03')
+        self.put('_inbox/loose/IMG_1.MOV', 'clip', '2024-03')
+        self.put('_inbox/loose/may.jpg', 'may', '2025-05')
+        self.sync_dates()
+        return core.plan_sort(self.cfg)
+
+    def test_a_span_of_dates_is_a_year_a_month_or_days_and_both_ends_count(self):
+        plan = self.dated_plan()
+        names = lambda **f: sorted(os.path.basename(m['src']) for m in server.matching(plan, self.cfg, **f))
+        self.assertEqual(names(since='2025', until='2025'), ['june.jpg', 'may.jpg'])
+        self.assertEqual(names(since='2025-06', until='2025-06'), ['june.jpg'])
+        self.assertEqual(names(until='2025-05-31'), ['IMG_1.HEIC', 'IMG_1.MOV', 'may.jpg'])
+        self.assertEqual(names(since='2024-04-01', until='2025-05-31'), ['may.jpg'])
+        self.assertEqual(names(undated=True), [])
+        self.assertEqual(server.matching_filter(plan, self.cfg, {'since': '2025-06', 'until': '2025-06'}), server.matching(plan, self.cfg, since='2025-06', until='2025-06'))
+
+    def test_moves_come_newest_or_oldest_first_with_a_live_photo_kept_together_and_no_date_last(self):
+        plan = self.dated_plan()
+        plan['moves'].append({'id': 99, 'src': '_inbox/loose/who.jpg', 'dst': '_no_date/who.jpg', 'why': 'no date', 'kind': 'nodate', 'group': None})
+        order = lambda o: [os.path.basename(m['src']) for m in server.in_order(server.matching(plan, self.cfg), o)]
+        self.assertEqual(order('new')[0], 'june.jpg')
+        self.assertEqual(order('new')[1], 'may.jpg')
+        self.assertEqual(sorted(order('new')[2:4]), ['IMG_1.HEIC', 'IMG_1.MOV'])
+        self.assertEqual(sorted(order('old')[:2]), ['IMG_1.HEIC', 'IMG_1.MOV'])
+        self.assertEqual(order('old')[2:], ['may.jpg', 'june.jpg', 'who.jpg'])
+        self.assertEqual(order('new')[-1], 'who.jpg')
+        self.assertEqual(order(''), [os.path.basename(m['src']) for m in server.matching(plan, self.cfg)])
+
+    def test_a_move_the_scan_gave_no_time_takes_its_month_from_the_library_folder(self):
+        self.assertEqual(server.move_date({'dst': '_duplicates/a.jpg', 'why': 'copy of library/2023/07/a.jpg'}), '2023-07')
+        self.assertEqual(server.move_date({'dst': 'library/2022/11/2022_11_Trip/a.jpg', 'why': ''}), '2022-11')
+        self.assertEqual(server.move_date({'dst': '_no_date/a.jpg', 'why': 'no date'}), '')
+        self.assertTrue(server._dated({'dst': '_duplicates/a.jpg', 'why': 'copy of library/2023/07/a.jpg'}, '2023-07-04', '2023-07-04', False))
+
 
 class OwnFolder(Library):
     """Some Inbox moves sent to a folder of the user's own, in place of where the sorter chose."""
