@@ -19,6 +19,14 @@ quick filters (a kind, Videos, or Live photos), and **File type** beside them ti
 extensions (PNG, HEIC, MOV); the checkbox in the header ticks or unticks
 everything shown; ticking a row changes only that row.
 
+The Inbox review is in date order, newest first, under a heading per month (**Sort** and
+**Group by** change both; Scan order is the old list). The date chips under the toolbar count the
+moves per year; picking a year shows its months, picking a month its days, and the list narrows to
+what is picked, with headings one level finer. **From** and **to** take any two days. A move the
+scan read no time for (a duplicate, say) takes its month from the library folder it goes to or its
+kept copy is in; one with neither is under **No date**. Apply, Move to _trash and Select all act on
+what the dates show, like every other filter.
+
 **Moments** (beside Files, above the list) groups the loose photos by when they were taken: a run of
 photos with no gap over four hours is one moment, so an outing or one day of a trip is one card. Each card
 shows when, how many, where they came from and where they are going, with a few thumbnails, and decides

@@ -40,9 +40,52 @@ def is_video_move(move):
     return previews.is_video(move['src']) and not (move.get('group') or '').startswith('pair:')
 
 
-def matching(plan, cfg, kind='', pair=False, text='', dup=None, video=False, types=(), moment='', ticked=False):
+_MONTH_IN_PATH = re.compile(r'(?:^|/)((?:19|20)\d\d)/(0[1-9]|1[0-2])/')
+
+
+def move_date(m):
+    """When a move's photo was taken, as far as the plan knows: 'YYYY-MM-DD HH:MM:SS' as the scan
+    read it, else 'YYYY-MM' from the library folder it goes to or its kept copy is in, else ''."""
+    if m.get('t'):
+        return m['t']
+    hit = _MONTH_IN_PATH.search(m['dst']) or _MONTH_IN_PATH.search(m.get('why', ''))
+    return f'{hit.group(1)}-{hit.group(2)}' if hit else ''
+
+
+def _dated(m, since, until, undated):
+    """Whether a move passes the date filter. `since` and `until` are a year, a month or a day
+    ('2023', '2023-07', '2023-07-04'), both inclusive, compared as far as both sides are known."""
+    d = move_date(m)[:10]
+    if undated:
+        return not d
+    if not (since or until):
+        return True
+    return bool(d) and (not since or d[:len(since)] >= since[:len(d)]) and (not until or d[:len(until)] <= until[:len(d)])
+
+
+def in_order(rows, order):
+    """Moves by when they were taken, 'new' or 'old' first, a Live Photo's halves kept together and
+    what has no date last; anything else leaves the scan's order."""
+    if order not in ('new', 'old'):
+        return rows
+    first = {}
+    for m in rows:
+        k, d = group_key(m), move_date(m)
+        if d and (k not in first or d < first[k]):
+            first[k] = d
+    dated = sorted((m for m in rows if group_key(m) in first), key=lambda m: (first[group_key(m)], group_key(m)), reverse=order == 'new')
+    return dated + [m for m in rows if group_key(m) not in first]
+
+
+def matching_filter(plan, cfg, f, dup=None):
+    """`matching` for a filter as the page sends it."""
+    return matching(plan, cfg, f.get('kind', ''), bool(f.get('pair')), f.get('q', ''), dup, bool(f.get('video')), f.get('types') or (),
+                    f.get('moment', ''), bool(f.get('ticked')), str(f.get('since') or ''), str(f.get('until') or ''), bool(f.get('undated')))
+
+
+def matching(plan, cfg, kind='', pair=False, text='', dup=None, video=False, types=(), moment='', ticked=False, since='', until='', undated=False):
     """The plan's moves that pass a filter: a kind, Live Photos only, videos only, some file types,
-    one moment, only what is ticked, and/or text in a path or reason."""
+    one moment, only what is ticked, a span of dates or no date at all, and/or text in a path or reason."""
     pending = set(plan.get('pending', ()))       # queued to apply: gone from the list already
     moves = (dup or (lambda p: core.duplicate_moves(cfg, p)))(plan)[0] if plan['kind'] == 'duplicates' else [m for m in plan['moves'] if m['id'] not in pending]
     text, types = text.lower(), {t.lower() for t in types if t}
@@ -54,6 +97,7 @@ def matching(plan, cfg, kind='', pair=False, text='', dup=None, video=False, typ
             and (not video or is_video_move(m))
             and (not moment or m.get('moment') == moment)
             and (not ticked or (group_key(m) not in off_groups and m['kind'] not in off_kinds))
+            and _dated(m, since, until, undated)
             and (not text or text in m['src'].lower() or text in m['dst'].lower() or text in m['why'].lower())]
 
 
@@ -247,12 +291,19 @@ class App:
         if m and method == 'GET':
             plan = j.plan(m.group(1))
             one = lambda k: query.get(k, [''])[0]
-            rows = matching(plan, cfg, one('kind'), one('pair') == '1', one('q'), self.duplicate_view, one('video') == '1', one('types').split(','), one('moment'), one('ticked') == '1')
+            rows = in_order(matching(plan, cfg, one('kind'), one('pair') == '1', one('q'), self.duplicate_view, one('video') == '1', one('types').split(','), one('moment'), one('ticked') == '1',
+                                     one('since'), one('until'), one('undated') == '1'), one('order'))
             off, lim = int(one('offset') or 0), min(int(one('limit') or 100), 500)
             excluded, kinds = set(plan.get('excluded', [])), set(plan.get('excluded_kinds', []))
             on = lambda x: group_key(x) not in excluded and x['kind'] not in kinds
             return 200, {'total': len(rows), 'selected': sum(1 for x in rows if on(x)), 'offset': off,
-                         'moves': [{**x, 'selected': on(x)} for x in rows[off:off + lim]]}
+                         'moves': [{**x, 'selected': on(x), 'date': move_date(x)} for x in rows[off:off + lim]]}
+        m = re.fullmatch(r'/api/plans/([\w-]+)/dates', path)
+        if m and method == 'GET':      # how many moves each day holds, under the other filters, for the year, month and day chips
+            plan = j.plan(m.group(1))
+            one = lambda k: query.get(k, [''])[0]
+            days = collections.Counter(move_date(x)[:10] for x in matching(plan, cfg, one('kind'), one('pair') == '1', one('q'), self.duplicate_view, one('video') == '1', one('types').split(','), one('moment'), one('ticked') == '1'))
+            return 200, {'undated': days.pop('', 0), 'days': dict(sorted(days.items()))}
         m = re.fullmatch(r'/api/plans/([\w-]+)/moments', path)
         if m and method == 'GET':
             plan = j.plan(m.group(1))
@@ -316,14 +367,14 @@ class App:
                     if plan['kind'] != 'sort':
                         return 400, {'error': 'only Inbox moves can be sent to a folder'}
                     ticked = {x['id'] for x in core.selected_moves(plan, cfg)}
-                    shown = matching(plan, cfg, f.get('kind', ''), bool(f.get('pair')), f.get('q', ''), None, bool(f.get('video')), f.get('types') or (), f.get('moment', ''), bool(f.get('ticked')))
+                    shown = matching_filter(plan, cfg, f)
                     changed = core.send_to_folder(cfg, plan, [x['id'] for x in shown if x['id'] in ticked], body['folder'], bool(body.get('copy')))
                     j.save_plan(plan)
                     return 200, {'ok': True, 'changed': changed}
                 keys = ([f'immich:{i["id"]}' for i in matching_items(plan, f.get('status', ''), bool(f.get('live')), f.get('q', ''))]
                         if plan['kind'] == 'immich' else
                         [g['id'] for g in matching_groups(plan, f.get('q', ''), f.get('scope', ''), cfg)] if plan['kind'] == 'duplicates' else
-                        [group_key(x) for x in matching(plan, cfg, f.get('kind', ''), bool(f.get('pair')), f.get('q', ''), self.duplicate_view, bool(f.get('video')), f.get('types') or (), f.get('moment', ''), bool(f.get('ticked')))])
+                        [group_key(x) for x in matching_filter(plan, cfg, f, self.duplicate_view)])
                 for key in keys:
                     (excluded.discard if body.get('selected') else excluded.add)(key)
             if 'kind' in body:
@@ -372,7 +423,7 @@ class App:
             only = None
             if plan['kind'] == 'sort' and isinstance(body.get('filter'), dict):    # only what the page is showing
                 f = body['filter']
-                keys = {group_key(x) for x in matching(plan, cfg, f.get('kind', ''), bool(f.get('pair')), f.get('q', ''), None, bool(f.get('video')), f.get('types') or (), f.get('moment', ''), bool(f.get('ticked')))}
+                keys = {group_key(x) for x in matching_filter(plan, cfg, f)}
                 only = {x['id'] for x in plan['moves'] if group_key(x) in keys}      # a Live Photo or a sidecar goes with its photo
             return 202, {'job': j.start_apply(m.group(1), only, trash=bool(body.get('trash')))}
         if method == 'GET' and path == '/api/runs':
