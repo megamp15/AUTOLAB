@@ -689,7 +689,7 @@
     const s = state.sort;
     const [page, dates] = await Promise.all([api(`/plans/${s.plan.id}/moves?` + rowQuery(append ? s.rows.length : 0, 200)),
       append ? s.dates : api(`/plans/${s.plan.id}/dates?` + rowQuery(0, 0, false))]);
-    s.total = page.total; s.shown = page.selected; s.dates = dates;
+    s.total = page.total; s.shown = page.selected; s.dateGroups = page.date_groups; s.dates = dates;
     s.rows = append ? s.rows.concat(page.moves) : page.moves;
     return page.moves;
   }
@@ -1316,7 +1316,6 @@
   // '2023', '2023-07' or '2023-07-04' in words
   const spanLabel = d => !d ? 'No date' : d.length === 4 ? d : d.length === 7 ? `${MON[+d.slice(5) - 1]} ${d.slice(0, 4)}`
     : new Date(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8)).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
-  const dateCount = span => span ? Object.entries(state.sort.dates?.days || {}).reduce((n, [d, c]) => n + (d.startsWith(span) ? c : 0), 0) : state.sort.dates?.undated || 0;
   const span = () => { const f = state.sort.filter; return f.undated ? 'none' : f.since && f.since === f.until && f.since.length < 11 ? f.since : ''; };
   async function setSpan(to) { const f = state.sort.filter; f.undated = to === 'none'; f.since = f.until = to === 'none' ? '' : to; try { await reloadRows(); } catch (e) { fail(e); } }
   function paintDates() {
@@ -1420,7 +1419,7 @@
     const only = (extra = {}) => moments ? (extra.trash ? { n: s.plan.selected, ...extra } : null) : { n: s.shown, filter: s.filter, ...extra };
     bin.onclick = () => confirmApply(s.plan, only({ trash: true }));
     apply.onclick = () => confirmApply(s.plan, only()); bar.append(info, clear, send, bin, apply); main.append(bar);
-    sortUI = { chips, body, headBox, info, apply, tools, send, bin, clear, moments: !!moments, cards: new Map(), grid, more, dates, dateRows, from, to, lastGroup: undefined };
+    sortUI = { chips, body, headBox, info, apply, tools, send, bin, clear, moments: !!moments, cards: new Map(), grid, more, dates, dateRows, from, to, lastGroup: undefined, groupBoxes: new Map() };
     sortIndex = new Map(); if (moments) s.moments.forEach(addMoment); else { s.rows.forEach(addRow); if (!s.rows.length) body.append(el('div', 'empty', 'No files match these filters.')); } paintSort();
   }
   function addRow(m) {
@@ -1460,9 +1459,15 @@
       if (g !== sortUI.lastGroup) {
         sortUI.lastGroup = g;
         const h = el('div', 'date-head' + (shut ? ' shut' : '')), fold = el('button', 'date-fold'), only = el('button', 'btn small quiet', 'Only this');
+        const groupBox = el('input', 'tick date-group-tick');
+        groupBox.type = 'checkbox';
+        groupBox.setAttribute('aria-label', 'Select all in ' + spanLabel(g) + (len === 10 && g.length === 7 ? ', day unknown' : ''));
+        groupBox.title = groupBox.getAttribute('aria-label');
+        groupBox.onchange = () => tickSpan(g, len, groupBox.checked);
+        sortUI.groupBoxes.set(g, groupBox);
         fold.type = only.type = 'button'; fold.setAttribute('aria-expanded', String(!shut)); fold.title = 'Fold or unfold ' + spanLabel(g);
         fold.innerHTML = '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5 6 8l3.5-3.5"/></svg>';
-        fold.append(el('span', null, spanLabel(g) + (len === 10 && g.length === 7 ? ' · day not known' : '')), el('span', 'muted mono', n0(len === 10 && g.length === 7 ? state.sort.dates?.days?.[g] || 0 : dateCount(g))));
+        fold.append(el('span', null, spanLabel(g) + (len === 10 && g.length === 7 ? ' · day not known' : '')), el('span', 'muted mono', n0(state.sort.dateGroups?.[g]?.[0])));
         fold.onclick = () => {
           const to = !closed.has(g); if (to) closed.add(g); else closed.delete(g);
           h.classList.toggle('shut', to); fold.setAttribute('aria-expanded', String(!to));
@@ -1470,9 +1475,7 @@
           fillBody();
         };
         only.title = 'Show only ' + spanLabel(g); only.hidden = !g || g === at; only.onclick = () => setSpan(g);
-        const whole = !(len === 10 && g.length === 7), tick = on => { const b = el('button', 'btn small quiet', on ? 'Tick all' : 'Untick'); b.type = 'button'; b.hidden = !whole;
-          b.title = (on ? 'Tick' : 'Untick') + ' every move in ' + spanLabel(g) + ', loaded or not'; b.onclick = () => tickSpan(g, on); return b; };
-        h.append(fold, tick(true), tick(false), only); body.append(h);
+        h.append(groupBox, fold, only); body.append(h);
       }
     }
     if (!sortIndex.has(key)) sortIndex.set(key, []);
@@ -1571,6 +1574,12 @@
     const s = state.sort, p = s.plan, u = sortUI, f = s.filter; if (!u) return;
     u.more.hidden = u.moments ? s.moments.length >= s.mtotal : s.rows.length >= s.total;
     paintDates();
+    for (const [g, box] of u.groupBoxes) {
+      const [total, selected] = s.dateGroups?.[g] || [0, 0];
+      box.checked = total > 0 && selected === total;
+      box.indeterminate = selected > 0 && selected < total;
+      box.disabled = !total || !!s.groupSaving;
+    }
     const none = { kind: '', pair: false, video: false };
     const defs = [{ label: 'All', n: p.moves, on: !f.kind && !f.pair && !f.video, set: none }]
       .concat(Object.entries(p.stats.kinds).filter(([k]) => k !== 'stay').sort((a, b) => b[1] - a[1]).map(([k, n]) => ({ label: KIND_LABEL[k] || k, n, on: f.kind === k && !f.pair && !f.video, set: { ...none, kind: k } })));
@@ -1591,7 +1600,7 @@
   }
   async function reloadRows() {
     const s = state.sort; await fetchRows(false);
-    sortIndex = new Map(); sortUI.lastGroup = undefined; sortUI.body.replaceChildren(); sortUI.body.scrollTop = 0; s.rows.forEach(addRow); if (!s.rows.length) sortUI.body.append(el('div', 'empty', 'No files match these filters.')); paintSort();
+    sortIndex = new Map(); sortUI.lastGroup = undefined; sortUI.groupBoxes.clear(); sortUI.body.replaceChildren(); sortUI.body.scrollTop = 0; s.rows.forEach(addRow); if (!s.rows.length) sortUI.body.append(el('div', 'empty', 'No files match these filters.')); paintSort();
   }
   // folded groups take no room: keep loading until the list fills its frame or runs out
   function fillBody() { const b = sortUI?.body, s = state.sort; if (b && b.isConnected && !sortUI.moments && s.rows.length < s.total && b.scrollHeight <= b.clientHeight + 300) loadMore(); }
@@ -1607,10 +1616,29 @@
     try { await api('/plans/' + s.plan.id, { method: 'PATCH', body: { groups: keys, selected: on } }); await afterTick(); } catch (e) { fail(e); await reloadRows(); }
   }
   // every move of one year, month or day (or with no date) that the other filters show, loaded or not
-  async function tickSpan(g, on) {
-    const s = state.sort, len = g.length; updating(sortUI.info, sortUI.apply);
-    sortIndex.forEach(list => list.forEach(r => { const d = (r.m.date || '').slice(0, 10); if (g ? d.slice(0, len) === g : !d) setRow(r, on); }));
-    try { await api('/plans/' + s.plan.id, { method: 'PATCH', body: { filter: { ...s.filter, since: g, until: g, undated: !g }, selected: on } }); await afterTick(); } catch (e) { fail(e); await reloadRows(); }
+  async function tickSpan(g, len, on) {
+    const s = state.sort;
+    if (s.groupSaving) return;
+    s.groupSaving = true;
+    for (const box of sortUI.groupBoxes.values()) box.disabled = true;
+    updating(sortUI.info, sortUI.apply);
+    try {
+      await api('/plans/' + s.plan.id, { method: 'PATCH', body: { filter: { ...s.filter, date_group: [len, g] }, selected: on } });
+      if (state.tab !== 'inbox') return;
+      if (s.filter.ticked) { await refreshPlan(s); await reloadRows(); }
+      else {
+        sortIndex.forEach(list => {
+          if (list.some(({ m }) => (m.date || '').slice(0, len) === g)) list.forEach(r => setRow(r, on));
+        });
+        await afterTick();
+      }
+    } catch (e) {
+      fail(e);
+      if (state.tab === 'inbox') await reloadRows();
+    } finally {
+      s.groupSaving = false;
+      if (state.tab === 'inbox') paintSort();
+    }
   }
   async function bulk(on) {
     const s = state.sort; updating(sortUI.info, sortUI.apply); sortIndex.forEach(list => list.forEach(r => setRow(r, on)));
@@ -1662,11 +1690,11 @@
     row.append(cancel, back, both, go); dlg.append(lead, crumbs, list, add, err, row); dlg.showModal(); show(); if (named) name.focus();
   }
   const rowQuery = (offset, limit, dated = true) => { const f = state.sort.filter, order = inboxOrder(); return new URLSearchParams({ kind: f.kind, pair: f.pair ? '1' : '', video: f.video ? '1' : '', types: f.types.join(','), q: f.q, moment: f.moment || '', ticked: f.ticked ? '1' : '',
-    ...(dated ? { since: f.since || '', until: f.until || '', undated: f.undated ? '1' : '', order: order === 'scan' ? '' : order } : {}), offset, limit }); };
+    ...(dated ? { since: f.since || '', until: f.until || '', undated: f.undated ? '1' : '', order: order === 'scan' ? '' : order, group_by: inboxGroup() } : {}), offset, limit }); };
   async function afterTick() {
     const s = state.sort; await refreshPlan(s);
     const page = await api(`/plans/${s.plan.id}/moves?` + rowQuery(0, 1));
-    s.total = page.total; s.shown = page.selected; paintSort();
+    s.total = page.total; s.shown = page.selected; s.dateGroups = page.date_groups; paintSort();
   }
   // Queued to apply: those rows (or moments) leave the list now, where you are; what fails comes back.
   async function afterQueued() {

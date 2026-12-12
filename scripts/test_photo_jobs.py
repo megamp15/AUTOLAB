@@ -164,6 +164,25 @@ class LivePhotos(Library):
         self.assertEqual(names(undated=True), [])
         self.assertEqual(server.matching_filter(plan, self.cfg, {'since': '2025-06', 'until': '2025-06'}), server.matching(plan, self.cfg, since='2025-06', until='2025-06'))
 
+    def test_date_heading_selection_respects_range_and_counts_past_the_first_page(self):
+        plan = self.dated_plan()
+        plan['id'] = 'date-heading'
+        plan['excluded'] = [server.group_key(row) for row in plan['moves']]
+        app = server.App(self.cfg)
+        app.jobs.save_plan(plan)
+        url = '/api/plans/' + plan['id']
+        date_range = {'since': '2025-06'}
+        app.route('PATCH', url, {}, {'filter': {**date_range, 'date_group': [4, '2025']}, 'selected': True})
+
+        def groups(level, **query):
+            _, result = app.route('GET', url + '/moves', {k: [v] for k, v in
+                                  {'group_by': level, 'limit': '1', **query}.items()}, {})
+            return result['date_groups']
+
+        self.assertEqual(groups('year'), {'2025': [2, 1], '2024': [2, 0]})
+        self.assertEqual(groups('month'), {'2025-05': [1, 0], '2025-06': [1, 1], '2024-03': [2, 0]})
+        self.assertEqual(groups('year', **date_range), {'2025': [1, 1]})
+
     def test_moves_come_newest_or_oldest_first_with_a_live_photo_kept_together_and_no_date_last(self):
         plan = self.dated_plan()
         plan['moves'].append({'id': 99, 'src': '_inbox/loose/who.jpg', 'dst': '_no_date/who.jpg', 'why': 'no date', 'kind': 'nodate', 'group': None})

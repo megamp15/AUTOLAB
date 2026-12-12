@@ -79,11 +79,15 @@ def in_order(rows, order):
 
 def matching_filter(plan, cfg, f, dup=None):
     """`matching` for a filter as the page sends it."""
+    group = f.get('date_group')
+    if group is not None and (not isinstance(group, list) or len(group) != 2 or group[0] not in (4, 7, 10)
+                              or not isinstance(group[1], str)):
+        raise ValueError('invalid date group')
     return matching(plan, cfg, f.get('kind', ''), bool(f.get('pair')), f.get('q', ''), dup, bool(f.get('video')), f.get('types') or (),
-                    f.get('moment', ''), bool(f.get('ticked')), str(f.get('since') or ''), str(f.get('until') or ''), bool(f.get('undated')))
+                    f.get('moment', ''), bool(f.get('ticked')), str(f.get('since') or ''), str(f.get('until') or ''), bool(f.get('undated')), sidecars=group is None, date_group=group)
 
 
-def matching(plan, cfg, kind='', pair=False, text='', dup=None, video=False, types=(), moment='', ticked=False, since='', until='', undated=False, sidecars=True):
+def matching(plan, cfg, kind='', pair=False, text='', dup=None, video=False, types=(), moment='', ticked=False, since='', until='', undated=False, sidecars=True, date_group=None):
     """The plan's moves that pass a filter: a kind, Live Photos only, videos only, some file types,
     one moment, only what is ticked, a span of dates or no date at all, and/or text in a path or reason.
     Without `sidecars`, a photo's metadata file is left out unless that kind or one moment is asked for: it is ticked
@@ -100,6 +104,7 @@ def matching(plan, cfg, kind='', pair=False, text='', dup=None, video=False, typ
             and (not moment or m.get('moment') == moment)
             and (not ticked or (group_key(m) not in off_groups and m['kind'] not in off_kinds))
             and _dated(m, since, until, undated)
+            and (date_group is None or move_date(m)[:date_group[0]] == date_group[1])
             and (sidecars or kind == 'sidecar' or moment or m['kind'] != 'sidecar')
             and (not text or text in m['src'].lower() or text in m['dst'].lower() or text in m['why'].lower())]
 
@@ -299,7 +304,14 @@ class App:
             off, lim = int(one('offset') or 0), min(int(one('limit') or 100), 500)
             excluded, kinds = set(plan.get('excluded', [])), set(plan.get('excluded_kinds', []))
             on = lambda x: group_key(x) not in excluded and x['kind'] not in kinds
-            return 200, {'total': len(rows), 'selected': sum(1 for x in rows if on(x)), 'offset': off,
+            date_groups = {}
+            length = {'year': 4, 'month': 7, 'day': 10}.get(one('group_by'))
+            if length:
+                for row in rows:
+                    count = date_groups.setdefault(move_date(row)[:length], [0, 0])
+                    count[0] += 1
+                    count[1] += on(row)
+            return 200, {'total': len(rows), 'selected': sum(1 for x in rows if on(x)), 'offset': off, 'date_groups': date_groups,
                          'moves': [{**x, 'selected': on(x), 'date': move_date(x)} for x in rows[off:off + lim]]}
         m = re.fullmatch(r'/api/plans/([\w-]+)/dates', path)
         if m and method == 'GET':      # how many moves each day holds, under the other filters, for the year, month and day chips
