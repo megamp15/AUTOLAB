@@ -1381,11 +1381,6 @@
         const all = el('label', 'chk mono'); all.append(headBox, el('span', null, 'Select all'));
         tools.append(all);
       }
-      tools.append(UI.select({ label: 'Sort', value: inboxOrder(), options: [['new', 'Newest first'], ['old', 'Oldest first'], ['scan', 'Scan order']],
-          onchange: async v => { localStorage.setItem('photos-inbox-order', v); try { await reloadRows(); } catch (e) { fail(e); } } }).el,
-        UI.select({ label: 'Group by', value: inboxGroup(), options: [['month', 'By month'], ['day', 'By day'], ['year', 'By year'], ['none', 'No headings']],
-          onchange: async v => { localStorage.setItem('photos-inbox-group', v); try { await reloadRows(); } catch (e) { fail(e); } } }).el,
-        selectButton(), viewSwitch(getView('inbox'), v => { setView('inbox', v); render(); }));
       const picked = new Set();                      // the ticks as they are when a drag starts; the plan is told when it ends
       body.addEventListener('mousedown', () => { picked.clear(); s.rows.forEach(r => { if (r.selected) picked.add(r.group || 'm' + r.id); }); }, true);
       dragSelect(body, { scroller: body, checked: picked, items: () => [...sortIndex].map(([key, list]) => ({ el: list[0].row, key })),
@@ -1402,7 +1397,11 @@
     const dates = el('div', 'datebar'), dateRows = el('div', 'date-rows'), range = el('div', 'date-range');
     const between = async (key, v) => { s.filter[key] = v; s.filter.undated = false; try { await reloadRows(); } catch (e) { fail(e); } };
     const from = UI.date({ label: 'From this day', onchange: v => between('since', v) }), to = UI.date({ label: 'To this day', onchange: v => between('until', v) });
-    range.append(el('span', 'muted', 'From'), from.el, el('span', 'muted', 'to'), to.el); dates.append(dateRows, range);
+    range.append(UI.select({ label: 'Sort', value: inboxOrder(), options: [['new', 'Newest first'], ['old', 'Oldest first'], ['scan', 'Scan order']],
+        onchange: async v => { localStorage.setItem('photos-inbox-order', v); try { await reloadRows(); } catch (e) { fail(e); } } }).el,
+      UI.select({ label: 'Group by', value: inboxGroup(), options: [['year', 'By year'], ['month', 'By month'], ['day', 'By day'], ['none', 'No headings']],
+        onchange: async v => { localStorage.setItem('photos-inbox-group', v); try { await reloadRows(); } catch (e) { fail(e); } } }).el,
+      el('span', 'muted', 'From'), from.el, el('span', 'muted', 'to'), to.el, selectButton(), viewSwitch(getView('inbox'), v => { setView('inbox', v); render(); })); dates.append(dateRows, range);
     panel.append(tools, dates);
     if (notes.length) {
       const details = el('details'); details.append(el('summary', 'muted', 'Scan details'), ...notes.map(n => el('div', 'note', n)));
@@ -1453,8 +1452,7 @@
       const cap = el('span', 'photo-caption'), dir = m.dst.split('/').slice(0, -1);
       cap.append(el('span', null, '→ ' + (asFolder ? m.dst : dir.slice(-3).join('/'))), el('span', null, KIND_LABEL[m.kind] || m.kind)); row.append(cap);
     }
-    const at = span(), wide = GROUP_LEN[inboxGroup()];                // looking at one month, headings by month say nothing: go one finer
-    const len = wide && at && at !== 'none' && at.length >= wide ? { 4: 7, 7: 10 }[at.length] : wide;
+    const at = span(), len = GROUP_LEN[inboxGroup()];
     let shut = false;
     if (len && inboxOrder() !== 'scan' && !sortUI.moments) {            // a heading where the year, month or day changes; it folds
       const g = (m.date || '').slice(0, len), closed = state.sort.closed ||= new Set();
@@ -1472,7 +1470,9 @@
           fillBody();
         };
         only.title = 'Show only ' + spanLabel(g); only.hidden = !g || g === at; only.onclick = () => setSpan(g);
-        h.append(fold, only); body.append(h);
+        const whole = !(len === 10 && g.length === 7), tick = on => { const b = el('button', 'btn small quiet', on ? 'Tick all' : 'Untick'); b.type = 'button'; b.hidden = !whole;
+          b.title = (on ? 'Tick' : 'Untick') + ' every move in ' + spanLabel(g) + ', loaded or not'; b.onclick = () => tickSpan(g, on); return b; };
+        h.append(fold, tick(true), tick(false), only); body.append(h);
       }
     }
     if (!sortIndex.has(key)) sortIndex.set(key, []);
@@ -1605,6 +1605,12 @@
   async function toggleKeys(keys, on) {
     const s = state.sort; updating(sortUI.info, sortUI.apply); keys.forEach(k => (sortIndex.get(k) || []).forEach(r => setRow(r, on)));
     try { await api('/plans/' + s.plan.id, { method: 'PATCH', body: { groups: keys, selected: on } }); await afterTick(); } catch (e) { fail(e); await reloadRows(); }
+  }
+  // every move of one year, month or day (or with no date) that the other filters show, loaded or not
+  async function tickSpan(g, on) {
+    const s = state.sort, len = g.length; updating(sortUI.info, sortUI.apply);
+    sortIndex.forEach(list => list.forEach(r => { const d = (r.m.date || '').slice(0, 10); if (g ? d.slice(0, len) === g : !d) setRow(r, on); }));
+    try { await api('/plans/' + s.plan.id, { method: 'PATCH', body: { filter: { ...s.filter, since: g, until: g, undated: !g }, selected: on } }); await afterTick(); } catch (e) { fail(e); await reloadRows(); }
   }
   async function bulk(on) {
     const s = state.sort; updating(sortUI.info, sortUI.apply); sortIndex.forEach(list => list.forEach(r => setRow(r, on)));
