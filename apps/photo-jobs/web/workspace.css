@@ -318,6 +318,9 @@ dialog#viewer[open] { display: grid; grid-template-columns: minmax(0, 1fr) 340px
 .datebar { display: flex; align-items: flex-start; gap: 10px 18px; flex-wrap: wrap; margin-bottom: 10px; }
 .date-rows { display: flex; flex-direction: column; gap: 6px; flex: 1 1 420px; min-width: 0; }
 .date-range { display: flex; align-items: center; gap: 8px; font-size: 12px; }
-.date-head { grid-column: 1 / -1; display: flex; align-items: baseline; gap: 12px; width: 100%; margin: 0; padding: 16px 2px 7px; border: 0; border-bottom: 1px solid var(--soft); background: none; color: inherit; font: 600 13px/1.2 var(--mono); letter-spacing: .04em; text-align: left; cursor: pointer; }
+.date-head { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; padding: 14px 2px 6px; border-bottom: 1px solid var(--soft); }
+.date-fold { flex: 1; display: flex; align-items: baseline; gap: 10px; margin: 0; padding: 2px 0; border: 0; background: none; color: inherit; font: 600 13px/1.2 var(--mono); letter-spacing: .04em; text-align: left; cursor: pointer; }
+.date-head.shut .date-fold svg { transform: rotate(-90deg); }
+.tbody > [hidden] { display: none !important; }
 .date-head:first-child { padding-top: 2px; }
-.date-head:hover > :first-child { color: var(--ok); }
+.date-fold:hover > span:first-of-type { color: var(--ok); }

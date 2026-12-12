@@ -1455,16 +1455,28 @@
     }
     const at = span(), wide = GROUP_LEN[inboxGroup()];                // looking at one month, headings by month say nothing: go one finer
     const len = wide && at && at !== 'none' && at.length >= wide ? { 4: 7, 7: 10 }[at.length] : wide;
-    if (len && inboxOrder() !== 'scan' && !sortUI.moments) {            // a heading where the year, month or day changes
-      const g = (m.date || '').slice(0, len);
+    let shut = false;
+    if (len && inboxOrder() !== 'scan' && !sortUI.moments) {            // a heading where the year, month or day changes; it folds
+      const g = (m.date || '').slice(0, len), closed = state.sort.closed ||= new Set();
+      shut = closed.has(g);
       if (g !== sortUI.lastGroup) {
         sortUI.lastGroup = g;
-        const h = el('button', 'date-head'); h.type = 'button'; h.title = 'Show only ' + spanLabel(g);
-        h.append(el('span', null, spanLabel(g)), el('span', 'muted mono', n0(dateCount(g)))); h.onclick = () => setSpan(g || 'none'); body.append(h);
+        const h = el('div', 'date-head' + (shut ? ' shut' : '')), fold = el('button', 'date-fold'), only = el('button', 'btn small quiet', 'Only this');
+        fold.type = only.type = 'button'; fold.setAttribute('aria-expanded', String(!shut)); fold.title = 'Fold or unfold ' + spanLabel(g);
+        fold.innerHTML = '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5 6 8l3.5-3.5"/></svg>';
+        fold.append(el('span', null, spanLabel(g) + (len === 10 && g.length === 7 ? ' · day not known' : '')), el('span', 'muted mono', n0(len === 10 && g.length === 7 ? state.sort.dates?.days?.[g] || 0 : dateCount(g))));
+        fold.onclick = () => {
+          const to = !closed.has(g); if (to) closed.add(g); else closed.delete(g);
+          h.classList.toggle('shut', to); fold.setAttribute('aria-expanded', String(!to));
+          for (let n = h.nextElementSibling; n && !n.classList.contains('date-head'); n = n.nextElementSibling) n.hidden = to;
+          fillBody();
+        };
+        only.title = 'Show only ' + spanLabel(g); only.hidden = !g || g === at; only.onclick = () => setSpan(g);
+        h.append(fold, only); body.append(h);
       }
     }
     if (!sortIndex.has(key)) sortIndex.set(key, []);
-    sortIndex.get(key).push({ m, row, box }); body.append(row);
+    sortIndex.get(key).push({ m, row, box }); row.hidden = shut; body.append(row);
   }
   // ---- moments: one card per run of photos taken close together
   const when = t => { const [d, h] = t.split(' '), [y, mo, da] = d.split('-').map(Number), [hh, mm] = h.split(':').map(Number); return new Date(y, mo - 1, da, hh, mm); };
@@ -1581,9 +1593,11 @@
     const s = state.sort; await fetchRows(false);
     sortIndex = new Map(); sortUI.lastGroup = undefined; sortUI.body.replaceChildren(); sortUI.body.scrollTop = 0; s.rows.forEach(addRow); if (!s.rows.length) sortUI.body.append(el('div', 'empty', 'No files match these filters.')); paintSort();
   }
+  // folded groups take no room: keep loading until the list fills its frame or runs out
+  function fillBody() { const b = sortUI?.body, s = state.sort; if (b && b.isConnected && !sortUI.moments && s.rows.length < s.total && b.scrollHeight <= b.clientHeight + 300) loadMore(); }
   async function loadMore() {
     const s = state.sort; if (s.loading || s.rows.length >= s.total) return;
-    s.loading = true; try { (await fetchRows(true)).forEach(addRow); paintSort(); } catch (e) { fail(e); } finally { s.loading = false; }
+    s.loading = true; try { (await fetchRows(true)).forEach(addRow); paintSort(); setTimeout(fillBody); } catch (e) { fail(e); } finally { s.loading = false; }
   }
   // Ticking changes only the rows you touched; the page is not redrawn, so nothing flashes.
   // While a change is being saved the count and the apply button say so, never the old number.
