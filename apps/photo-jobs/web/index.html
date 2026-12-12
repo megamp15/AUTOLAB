@@ -310,7 +310,8 @@
   'use strict';
   const $ = (s, r = document) => r.querySelector(s);
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
-  const KIND_LABEL = { screenshot: 'screenshot', saved: 'saved picture', trip: 'events', stay: 'stays', refile: 'moved', trash: 'to _trash', sorted: 'dated', folder: 'your folder', 'no date': 'no date', event: 'event folders', merged: 'merged', duplicate: 'duplicate', sidecar: 'sidecar' };
+  const KIND_HINT = { saved: 'A picture with no camera and no place in it: sent to you in a chat or saved from an app or the web. It goes to _other/saved, which Immich does not show.', screenshot: 'Goes to _other/screenshots, which Immich does not show.', sorted: 'Filed by the month it was taken.', trip: 'Goes into an event folder.', 'no date': 'No recording time was found, so it waits in _no_date.' };
+  const KIND_LABEL = { screenshot: 'screenshot', saved: 'received or downloaded', trip: 'events', stay: 'stays', refile: 'moved', trash: 'to _trash', sorted: 'dated', folder: 'your folder', 'no date': 'no date', event: 'event folders', merged: 'merged', duplicate: 'duplicate', sidecar: 'sidecar' };
   const fmtGiB = b => b >= 1073741824 ? (b / 1073741824).toFixed(1) + ' GiB' : b >= 1048576 ? (b / 1048576).toFixed(b >= 1.05e7 ? 0 : 1) + ' MiB' : Math.max(1, Math.round(b / 1024)) + ' KiB';
   const ago = t => { const s = Date.now() / 1000 - t; return s < 90 ? 'just now' : s < 5400 ? Math.round(s / 60) + ' min ago' : s < 129600 ? Math.round(s / 3600) + ' h ago' : new Date(t * 1000).toLocaleDateString([], { month: 'short', day: 'numeric' }); };
 
@@ -1581,20 +1582,20 @@
       box.disabled = !total || !!s.groupSaving;
     }
     const none = { kind: '', pair: false, video: false };
-    const defs = [{ label: 'All', n: p.moves, on: !f.kind && !f.pair && !f.video, set: none }]
-      .concat(Object.entries(p.stats.kinds).filter(([k]) => k !== 'stay').sort((a, b) => b[1] - a[1]).map(([k, n]) => ({ label: KIND_LABEL[k] || k, n, on: f.kind === k && !f.pair && !f.video, set: { ...none, kind: k } })));
+    const defs = [{ label: 'All', n: p.photos, on: !f.kind && !f.pair && !f.video, set: none }]
+      .concat(Object.entries(p.photo_kinds).sort((a, b) => b[1] - a[1]).map(([k, n]) => ({ label: KIND_LABEL[k] || k, n, hint: KIND_HINT[k], on: f.kind === k && !f.pair && !f.video, set: { ...none, kind: k } })));
     if (p.videos) defs.push({ label: 'Videos', n: p.videos, on: f.video, set: { ...none, video: true }, hint: 'Videos filed on their own. A Live Photo’s clip is not one.' });
     if (p.stats.pairs) defs.push({ label: 'Live photos', n: p.stats.pairs, on: f.pair, set: { ...none, pair: true }, hint: 'A still and its clip, which move together' });
-    const tickedChip = chip('Ticked', p.selected, f.ticked, async () => { f.ticked = !f.ticked; await reloadRows(); }, 'Show only what you have ticked, to check it or untick something');
+    const tickedChip = chip('Ticked', p.selected_photos, f.ticked, async () => { f.ticked = !f.ticked; await reloadRows(); }, 'Show only what you have ticked, to check it or untick something');
     if (f.moment) { const c = chip('One moment ✕', s.total, true, async () => { f.moment = ''; await reloadRows(); }, 'Showing one moment; click to show everything again'); u.chips.replaceChildren(c); }
     else u.chips.replaceChildren(...defs.map(d => chip(d.label, d.n, d.on, async () => { Object.assign(f, d.on ? none : d.set); await reloadRows(); }, d.hint)));
     if (f.moment) u.chips.append(...defs.map(d => chip(d.label, d.n, d.on, async () => { Object.assign(f, d.on ? none : d.set); await reloadRows(); }, d.hint)));
     u.chips.prepend(tickedChip);
     u.headBox.checked = s.total > 0 && s.shown === s.total; u.headBox.indeterminate = s.shown > 0 && s.shown < s.total;
-    u.info.innerHTML = `<b>${s.shown.toLocaleString()}</b> of ${s.total.toLocaleString()} shown ticked` + (p.selected > s.shown ? ` <span class="muted">· ${(p.selected - s.shown).toLocaleString()} more ticked outside this filter, not applied</span>` : '');
-    if (u.moments) u.info.innerHTML = `<b>${p.selected.toLocaleString()}</b> of ${p.moves.toLocaleString()} moves ticked <span class="muted">· ${s.mtotal.toLocaleString()} moments</span>`;
-    const n = u.moments ? p.selected : s.shown;     // in Files, only what the filter shows is applied
-    u.apply.textContent = 'Apply ' + n.toLocaleString() + (n === 1 ? ' move' : ' moves'); u.apply.disabled = blocked() || !n; u.send.disabled = blocked() || !s.shown;
+    u.info.innerHTML = `<b>${s.shown.toLocaleString()}</b> of ${s.total.toLocaleString()} shown ticked` + (p.selected_photos > s.shown ? ` <span class="muted">· ${(p.selected_photos - s.shown).toLocaleString()} more ticked outside this filter, not applied</span>` : '');
+    if (u.moments) u.info.innerHTML = `<b>${p.selected_photos.toLocaleString()}</b> of ${p.photos.toLocaleString()} photos ticked <span class="muted">· ${s.mtotal.toLocaleString()} moments</span>`;
+    const n = u.moments ? p.selected_photos : s.shown;     // in Files, only what the filter shows is applied
+    u.apply.textContent = 'Apply ' + n.toLocaleString() + (n === 1 ? ' photo' : ' photos'); u.apply.disabled = blocked() || !n; u.send.disabled = blocked() || !s.shown;
     u.clear.hidden = !p.selected;
     u.bin.textContent = n ? `Move ${n.toLocaleString()} to _trash` : 'Move to _trash'; u.bin.disabled = blocked() || !n;
   }
@@ -1647,7 +1648,7 @@
   // What is shown and ticked goes to a folder of your own, in place of where the sorter chose. Only the
   // plan changes; the folder is made, and the files move, when you apply.
   function sendToFolder({ moment = null, at: start = [], name: named = false } = {}) {
-    const s = state.sort, p = s.plan, n = moment ? moment.selected : s.shown, moves = moment ? `${n.toLocaleString()} photo${n === 1 ? '' : 's'}` : `${n.toLocaleString()} move${n === 1 ? '' : 's'}`;
+    const s = state.sort, p = s.plan, n = moment ? moment.selected : s.shown, moves = moment ? `${n.toLocaleString()} photo${n === 1 ? '' : 's'}` : `${n.toLocaleString()} photo${n === 1 ? '' : 's'}`;
     const FOLDER = '<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"><path d="M1.5 4.5v8a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1v-6a1 1 0 0 0-1-1H8L6.5 3.5h-4a1 1 0 0 0-1 1Z"/></svg>';
     let at = [...start];                           // where the browser is, as folder names from the media folder down
     const made = s.made || (s.made = new Set());   // folders added here; they are made on the disk only when the plan is applied
@@ -2406,16 +2407,16 @@
   // ---- doing things ------------------------------------------------------------------------------
   const dlg = $('#confirm');
   function confirmApply(plan, only = null) {
-    const del = plan.kind === 'immich' && plan.mode === 'delete', trash = (only && only.trash) || plan.kind === 'duplicates' && ['trash', 'delete'].includes(plan.mode), n = only ? only.n : plan.kind === 'duplicates' ? plan.preview.moves : plan.selected;
+    const del = plan.kind === 'immich' && plan.mode === 'delete', trash = (only && only.trash) || plan.kind === 'duplicates' && ['trash', 'delete'].includes(plan.mode), n = only ? only.n : plan.kind === 'duplicates' ? plan.preview.moves : plan.kind === 'sort' ? plan.selected_photos : plan.selected;
     dlg.replaceChildren();
-    dlg.append(el('h2', del ? 'status-bad' : null, del ? `Delete ${n.toLocaleString()} files for good?` : trash ? `Move ${n.toLocaleString()} ${only && only.trash ? 'files' : 'copies'} to _trash?` : `Apply ${n.toLocaleString()} moves?`));
+    dlg.append(el('h2', del ? 'status-bad' : null, del ? `Delete ${n.toLocaleString()} files for good?` : trash ? `Move ${n.toLocaleString()} ${only && only.trash ? 'files' : 'copies'} to _trash?` : plan.kind === 'sort' ? `Apply ${n.toLocaleString()} photo${n === 1 ? '' : 's'}?` : `Apply ${n.toLocaleString()} moves?`));
     const facts = del
       ? ['These files are removed from the disk. There is no undo and no trash.', 'Each one is checked to still be the exact file Immich trashed.',
          'A file that fails its check is skipped, not deleted.', 'The deletion is recorded in History.']
       : only && only.trash ? [`The ${only.filter ? 'moves shown and ticked' : 'ticked moves'} go to _trash now, under the path they had, instead of where the sorter chose.`, 'Nothing is deleted. Look through _trash and empty it yourself, or Undo in History.', 'The rest of the scan stays open to carry on with.']
       : trash ? ['Each copy is moved to _trash, under the folder it came from.', 'Each is checked to still be identical to the copy you keep, just before it moves; if not, it stays.',
                  'Nothing is deleted. Look through _trash and empty it yourself, or Undo in History.']
-      : [only ? 'Only the moves shown and ticked are made.' : 'Only the moves you ticked are made.', 'The rest of the scan stays open to carry on with.', 'Each move is skipped if its file has changed since the scan.', 'Nothing is overwritten or deleted. Undo is in History.'];
+      : [plan.kind === 'sort' ? (only ? 'Only the photos shown and ticked are moved.' : 'Only the photos you ticked are moved.') + ' A Live Photo’s clip and a photo’s metadata file go with it.' : only ? 'Only the moves shown and ticked are made.' : 'Only the moves you ticked are made.', 'The rest of the scan stays open to carry on with.', 'Each move is skipped if its file has changed since the scan.', 'Nothing is overwritten or deleted. Undo is in History.'];
     if (state.status && state.status.immich) facts.push('Immich is asked to rescan the library afterwards, so it notices what changed.');
     const ul = el('ul'); facts.forEach(t => ul.append(el('li', null, t)));
     dlg.append(ul);
