@@ -83,9 +83,11 @@ def matching_filter(plan, cfg, f, dup=None):
                     f.get('moment', ''), bool(f.get('ticked')), str(f.get('since') or ''), str(f.get('until') or ''), bool(f.get('undated')))
 
 
-def matching(plan, cfg, kind='', pair=False, text='', dup=None, video=False, types=(), moment='', ticked=False, since='', until='', undated=False):
+def matching(plan, cfg, kind='', pair=False, text='', dup=None, video=False, types=(), moment='', ticked=False, since='', until='', undated=False, sidecars=True):
     """The plan's moves that pass a filter: a kind, Live Photos only, videos only, some file types,
-    one moment, only what is ticked, a span of dates or no date at all, and/or text in a path or reason."""
+    one moment, only what is ticked, a span of dates or no date at all, and/or text in a path or reason.
+    Without `sidecars`, a photo's metadata file is left out unless that kind or one moment is asked for: it is ticked
+    and moved with its photo, so the page has no need to list it."""
     pending = set(plan.get('pending', ()))       # queued to apply: gone from the list already
     moves = (dup or (lambda p: core.duplicate_moves(cfg, p)))(plan)[0] if plan['kind'] == 'duplicates' else [m for m in plan['moves'] if m['id'] not in pending]
     text, types = text.lower(), {t.lower() for t in types if t}
@@ -98,6 +100,7 @@ def matching(plan, cfg, kind='', pair=False, text='', dup=None, video=False, typ
             and (not moment or m.get('moment') == moment)
             and (not ticked or (group_key(m) not in off_groups and m['kind'] not in off_kinds))
             and _dated(m, since, until, undated)
+            and (sidecars or kind == 'sidecar' or moment or m['kind'] != 'sidecar')
             and (not text or text in m['src'].lower() or text in m['dst'].lower() or text in m['why'].lower())]
 
 
@@ -292,7 +295,7 @@ class App:
             plan = j.plan(m.group(1))
             one = lambda k: query.get(k, [''])[0]
             rows = in_order(matching(plan, cfg, one('kind'), one('pair') == '1', one('q'), self.duplicate_view, one('video') == '1', one('types').split(','), one('moment'), one('ticked') == '1',
-                                     one('since'), one('until'), one('undated') == '1'), one('order'))
+                                     one('since'), one('until'), one('undated') == '1', sidecars=False), one('order'))
             off, lim = int(one('offset') or 0), min(int(one('limit') or 100), 500)
             excluded, kinds = set(plan.get('excluded', [])), set(plan.get('excluded_kinds', []))
             on = lambda x: group_key(x) not in excluded and x['kind'] not in kinds
@@ -302,7 +305,7 @@ class App:
         if m and method == 'GET':      # how many moves each day holds, under the other filters, for the year, month and day chips
             plan = j.plan(m.group(1))
             one = lambda k: query.get(k, [''])[0]
-            days = collections.Counter(move_date(x)[:10] for x in matching(plan, cfg, one('kind'), one('pair') == '1', one('q'), self.duplicate_view, one('video') == '1', one('types').split(','), one('moment'), one('ticked') == '1'))
+            days = collections.Counter(move_date(x)[:10] for x in matching(plan, cfg, one('kind'), one('pair') == '1', one('q'), self.duplicate_view, one('video') == '1', one('types').split(','), one('moment'), one('ticked') == '1', sidecars=False))
             return 200, {'undated': days.pop('', 0), 'days': dict(sorted(days.items()))}
         m = re.fullmatch(r'/api/plans/([\w-]+)/moments', path)
         if m and method == 'GET':

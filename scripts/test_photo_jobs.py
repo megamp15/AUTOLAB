@@ -182,6 +182,17 @@ class LivePhotos(Library):
         self.assertEqual(server.move_date({'dst': '_no_date/a.jpg', 'why': 'no date'}), '')
         self.assertTrue(server._dated({'dst': '_duplicates/a.jpg', 'why': 'copy of library/2023/07/a.jpg'}, '2023-07-04', '2023-07-04', False))
 
+    def test_a_sidecar_is_not_listed_with_the_photos_but_still_goes_with_its_photo(self):
+        self.put('_inbox/loose/a.jpg', 'a photo', '2025-06')
+        self.put('_inbox/loose/a.jpg.xmp', 'meta')
+        self.sync_dates()
+        plan = core.plan_sort(self.cfg)
+        names = lambda **f: sorted(os.path.basename(m['src']) for m in server.matching(plan, self.cfg, **f))
+        self.assertEqual(names(), ['a.jpg', 'a.jpg.xmp'])
+        self.assertEqual(names(sidecars=False), ['a.jpg'])
+        self.assertEqual(names(sidecars=False, kind='sidecar'), ['a.jpg.xmp'])
+        self.assertEqual(len({server.group_key(m) for m in plan['moves']}), 1)
+
 
 class OwnFolder(Library):
     """Some Inbox moves sent to a folder of the user's own, in place of where the sorter chose."""
@@ -2557,7 +2568,8 @@ class TripsAndDays(Library):
         self.assertEqual(self.dst('library/2025/05/B1.JPG'), 'library/2025/05/B1.JPG')
         card = next(c for c in self.call('GET', '/api/plans/p1/moments')['moments'] if c['id'] == day['id'])
         self.assertEqual((card['photos'], card['event'], card['suggest']['kind']), (41, False, 'day'))
-        self.assertEqual(self.call('GET', '/api/plans/p1/moves')['total'], self.call('GET', '/api/plans/p1')['moves'])   # what stays is not a row
+        whole = self.call('GET', '/api/plans/p1')                                 # what stays is not a row, nor is a sidecar
+        self.assertEqual(self.call('GET', '/api/plans/p1/moves')['total'], whole['moves'] - whole['stats']['kinds'].get('sidecar', 0))
         self.call('PATCH', '/api/plans/p1', {'event': {'moment': day['id'], 'name': 'Eid at home'}})
         self.assertEqual(self.dst('library/2025/05/B1.JPG'), 'library/2025/05/2025_05_Eid_at_home/B1.JPG')
         self.assertEqual(self.dst('_inbox/phone/B0.JPG'), 'library/2025/05/2025_05_Eid_at_home/B0.JPG')
