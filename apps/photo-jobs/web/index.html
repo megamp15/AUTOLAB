@@ -290,6 +290,7 @@
           <button type="button" class="btn quiet" data-tab="meta">Find &amp; edit</button>
           <button type="button" class="btn quiet" data-tab="albums">Albums</button>
           <button type="button" class="btn quiet" data-tab="immich">Immich trash</button>
+          <button type="button" class="btn quiet" id="opening-toggle" title="The telescope shown once when Photo Jobs opens"></button>
         </div>
       </details>
       <button id="flip" type="button" aria-label="Switch theme"></button>
@@ -2456,7 +2457,100 @@
   }
 
   // ---- the black hole: the design's own code, calmer, behind the work --------------------------------
+  // ---- the opening: a telescope in characters, and the view through its lens is the app ----------------
+  // In the manner of COSMOS's opening, with its own subject. Three stages, named at the bottom left:
+  //   ALIGNING   the telescope prints in, line by line, under a sky of stars
+  //   FOCUSING   one row per thing the page needs, printed as each really answers
+  //   EXPOSING   we go through the big lens: a circle opens from it until the gallery fills the screen
+  // Enter, Space, Escape or a click skips it. It plays once per browser session, never under
+  // reduce motion (a still telescope and the rows, then the page), and Tools can turn it off.
+  const SCOPE = String.raw`
+                                    _..._
+                                 .-'     '-.
+                              .-'   @@@@@   \
+                           .-'      @@@@@   /
+                        .-'               .-'
+                     .-'               .-'
+                  .-'               .-'
+          ___  .-'               .-'
+         |   |'               .-'
+         |___|             .-'
+            '-.         .-'
+               '-.   .-'
+                  '-:
+                   /|\
+                  / | \
+                 /  |  \
+                /   |   \
+               /    |    \
+              '     '     '`.split('\n').slice(1);
+  const openingOff = () => { try { return localStorage.getItem('photos-opening') === 'off'; } catch (e) { return false; } };
+  function opening() {
+    try { if (openingOff() || sessionStorage.getItem('photos-opened')) return; sessionStorage.setItem('photos-opened', '1'); } catch (e) { /* without storage it plays on each load */ }
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const box = el('div', 'opening'), sky = el('pre', 'opening-sky'), scope = el('pre', 'opening-scope'), log = el('div', 'opening-log'), line = el('p', 'opening-line'), ring = el('div', 'opening-ring');
+    box.setAttribute('role', 'status'); box.setAttribute('aria-label', 'Photo Jobs is opening'); sky.setAttribute('aria-hidden', 'true'); scope.setAttribute('aria-hidden', 'true');
+    ['tl', 'tr', 'bl', 'br'].forEach(c => box.append(el('span', 'opening-corner is-' + c)));
+    const rows = SCOPE.map(text => { const r = el('div'); r.style.visibility = still ? '' : 'hidden';
+      const at = text.indexOf('@@@@@');
+      if (at < 0) r.textContent = text || ' ';
+      else r.append(text.slice(0, at), el('span', 'opening-lens', scope.querySelector('.opening-lens') ? "'._.'" : '( o )'), text.slice(at + 5));   // the big lens, in white
+      scope.append(r); return r; });
+    const stage = name => { line.textContent = name; line.append(el('span')); };
+    box.append(sky, scope, log, line); document.body.append(box, ring);
+    // the sky: sparse stars in a grid of characters; a few change each beat
+    const cols = Math.max(20, Math.floor(innerWidth / 7.3)), lines = Math.max(10, Math.floor(innerHeight / 13.2)), cells = new Array(cols * lines).fill(' ');
+    const star = () => '.·+*'[Math.floor(Math.random() ** 2 * 4)];
+    for (let i = 0; i < cells.length; i++) if (Math.random() < .014) cells[i] = star();
+    const drawSky = () => { let out = ''; for (let y = 0; y < lines; y++) out += cells.slice(y * cols, (y + 1) * cols).join('') + '\n'; sky.textContent = out; };
+    drawSky();
+    const beat = still ? 0 : setInterval(() => { for (let k = 0; k < 14; k++) { const i = Math.floor(Math.random() * cells.length); cells[i] = cells[i] === ' ' ? (Math.random() < .5 ? star() : ' ') : (Math.random() < .5 ? ' ' : star()); } drawSky(); }, 130);
+    let over = false, frame = 0; const timers = [];
+    const finish = () => { if (over) return; over = true; clearInterval(beat); cancelAnimationFrame(frame); timers.forEach(clearTimeout);
+      removeEventListener('keydown', skip, true); box.remove(); ring.remove(); };
+    const skip = e => { if (e.type === 'keydown' && !['Enter', ' ', 'Escape'].includes(e.key)) return; e.preventDefault(); e.stopPropagation(); finish(); };
+    addEventListener('keydown', skip, true); box.addEventListener('pointerdown', skip);
+    const wait = ms => new Promise(done => timers.push(setTimeout(done, ms)));
+    // FOCUSING: what the page needs, each timed for real
+    const began = performance.now();
+    const systems = [['media folder', '/status'], ['saved scans', '/plans'], ['history', '/runs'], ['immich', '/immich']].map(([name, path]) => {
+      const row = el('div', 'opening-row'), word = el('b'); row.append(el('span', null, name), el('i'), word); row.style.visibility = 'hidden'; log.append(row);
+      const answer = fetch('/api' + path).then(r => r.ok ? 'ok' : 'no answer', () => 'no answer').then(w => ({ w, ms: Math.round(performance.now() - began) }));
+      return { row, word, answer: Promise.race([answer, new Promise(done => timers.push(setTimeout(() => done({ w: 'slow', ms: 2500 }), 2500)))]) };
+    });
+    (async () => {
+      stage('ALIGNING');
+      if (!still) for (const r of rows) { r.style.visibility = ''; await wait(42); if (over) return; }
+      stage('FOCUSING');
+      for (const s of systems) {
+        const a = await s.answer; if (over) return;
+        s.word.textContent = a.w === 'ok' ? `ok  ${a.ms} ms` : a.w; if (a.w !== 'ok') s.row.classList.add('is-late');
+        s.row.style.visibility = ''; await wait(still ? 0 : 110); if (over) return;
+      }
+      await wait(still ? 500 : 320); if (over) return;
+      if (still) return finish();
+      // EXPOSING: the circle opens from the big lens; what is inside it is the page itself
+      stage('EXPOSING'); log.style.visibility = 'hidden';
+      const lens = scope.querySelector('.opening-lens').getBoundingClientRect(), x = lens.left + lens.width / 2, y = lens.bottom;
+      const far = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y)) + 4, t0 = performance.now(), LONG = 1100;
+      const so = scope.getBoundingClientRect(); scope.style.transformOrigin = `${x - so.left}px ${y - so.top}px`;
+      ring.style.left = x + 'px'; ring.style.top = y + 'px'; ring.style.display = 'block';
+      const step = now => {
+        const k = Math.min(1, (now - t0) / LONG), e = k * k * k, r = 6 + e * far;      // slow at first, then it rushes past
+        const mask = `radial-gradient(circle at ${x}px ${y}px, transparent ${r}px, #000 ${r + 1}px)`;
+        box.style.webkitMaskImage = mask; box.style.maskImage = mask;
+        ring.style.width = ring.style.height = 2 * r + 'px';
+        scope.style.transform = `scale(${1 + e * 5})`;
+        if (k < 1 && !over) frame = requestAnimationFrame(step); else finish();
+      };
+      frame = requestAnimationFrame(step);
+    })();
+  }
+
   // ---- go ------------------------------------------------------------------------------------------
+  { const t = $('#opening-toggle'), say = () => { t.textContent = 'Opening: ' + (openingOff() ? 'off' : 'on'); }; say();
+    t.onclick = () => { try { localStorage.setItem('photos-opening', openingOff() ? 'on' : 'off'); } catch (e) {} say(); }; }
+  opening();
   paintTheme();
   main.append(loading('Connecting to Photo Jobs'));
   (async () => {
