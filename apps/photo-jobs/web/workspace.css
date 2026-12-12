@@ -309,3 +309,4 @@ dialog#viewer[open] { display: grid; grid-template-columns: minmax(0, 1fr) 340px
 .opening-corner.is-tr { top: 18px; right: 18px; border-top-width: 2px; border-right-width: 2px; }
 .opening-corner.is-bl { bottom: 18px; left: 18px; border-bottom-width: 2px; border-left-width: 2px; }
 .opening-corner.is-br { right: 18px; bottom: 18px; border-right-width: 2px; border-bottom-width: 2px; }
+.opening-prompt { position: absolute; left: 0; right: 0; bottom: 12%; margin: 0; text-align: center; color: #39ff88; font: 12px/1 var(--mono); letter-spacing: .22em; pointer-events: none; }

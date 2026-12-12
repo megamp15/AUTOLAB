@@ -2461,14 +2461,18 @@
   // ---- the opening: the Webb telescope in characters; its mirror's centre opens onto the gallery -------
   // In the manner of COSMOS's opening, with its own subject. Every frame is computed, cell by cell, so the
   // telescope is alive from the first one: it turns slowly, light runs across the gold mirror, the stars drift.
+  //   L2 HALO ORBIT  the solar system from above, turning with the Earth so the Sun, the Earth and L2 stay in
+  //                line: the Sun burns, Mercury and Venus go round it, the Moon goes round the Earth, and Webb
+  //                loops round L2. It waits here, alive, until Enter, Space or a click
+  //   APPROACH     the camera flies at Webb until it is all there is
   //   DEPLOY       the sunshield spreads, the 18 mirror segments come out one at a time (the side wings
   //                last, as on the real one), the three booms swing the small mirror into place
   //   PHASING      one row per thing the page needs, timed for real; segments are noise until they are
   //                "phased", and a share of them settles as each row answers
   //   FIRST LIGHT  we fly at the mirror: the hole in its centre grows, six-sided, until it is the screen,
   //                and what is through it is the gallery itself
-  // Enter, Space, Escape or a click skips it. It plays once per browser session and Tools can turn it off or
-  // play it again. Under reduce motion: one still frame and the rows, then the page.
+  // After that first Enter or click, another one (or Escape at any time) skips straight in. It shows once per
+  // browser session and Tools can turn it off or play it again. Under reduce motion: still frames, same steps.
   const openingOff = () => { try { return localStorage.getItem('photos-opening') === 'off'; } catch (e) { return false; } };
   function opening(force = false) {
     if ($('.opening')) return;
@@ -2480,7 +2484,7 @@
     ['tl', 'tr', 'bl', 'br'].forEach(c => box.append(el('span', 'opening-corner is-' + c)));
     const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg'), edge = document.createElementNS(NS, 'polygon');
     svg.setAttribute('class', 'opening-edge'); svg.setAttribute('aria-hidden', 'true'); svg.append(edge);
-    box.append(log, line); document.body.append(box, svg);
+    const prompt = el('p', 'opening-prompt', 'CLICK OR PRESS ENTER'); box.append(log, line, prompt); document.body.append(box, svg);
     const stage = name => { line.textContent = name; line.append(el('span')); };
     // the grid of characters every layer shares
     const probe = el('pre', 'opening-layer'); probe.style.cssText = 'inset:auto;display:inline-block;visibility:hidden'; probe.textContent = 'MMMMMMMMMM\nM'; box.append(probe);
@@ -2533,16 +2537,47 @@
         }
         if (rigOut >= 1) { const i = Math.floor(tipX / cw), j = Math.floor(tipY / ch); if (i > 0 && i < cols - 1 && j >= 0 && j < lines) { const at = j * cols + i; rig[at - 1] = '('; rig[at] = 'O'; rig[at + 1] = ')'; mirror[at - 1] = mirror[at] = mirror[at + 1] = ' '; } }
       }
-      for (const o of stars) {                                        // the sky drifts the other way, the near stars faster
+      show(t, 16);
+    }
+    // the stars, where nothing else is, then the four layers go to the screen
+    function show(t, drift) {
+      for (const o of stars) {                                        // the sky drifts, the near stars faster
         if (Math.sin(t * 1.6 * o.z + o.p) < -.72) continue;
-        const i = Math.floor((((o.x - t * 16 * o.z) % W) + W) % W / cw), j = Math.floor(o.y / ch), at = j * cols + i;
+        const i = Math.floor((((o.x - t * drift * o.z) % W) + W) % W / cw), j = Math.floor(o.y / ch), at = j * cols + i;
         if (at < N && mirror[at] === ' ' && shield[at] === ' ' && rig[at] === ' ') sky[at] = o.c;
       }
       skyEl.textContent = text(sky); shieldEl.textContent = text(shield); mirrorEl.textContent = text(mirror); rigEl.textContent = text(rig);
     }
-    let over = false, frame = 0, answered = 0, zoomAt = 0; const timers = [], t0 = performance.now();
+    // the solar system from above. z is how far the camera has closed in on the point (jx, jy), which is drawn at (ox, oy)
+    const unit = Math.min(W, H), sun = [W * .15, H * .47], earth = [W * .6, H * .47], l2 = [W * .8, H * .47];
+    const webb = t => [l2[0] + Math.cos(t * .8) * W * .055, l2[1] + Math.sin(t * .8) * H * .2];
+    function drawSolar(t, z, ox, oy, jx, jy) {
+      sky.fill(' '); shield.fill(' '); mirror.fill(' '); rig.fill(' ');
+      const P = (x, y) => [ox + (x - jx) * z, oy + (y - jy) * z];
+      const put = (layer, x, y, c) => { const i = Math.floor(x / cw), j = Math.floor(y / ch); if (i >= 0 && i < cols && j >= 0 && j < lines) layer[j * cols + i] = c; };
+      const ring = (c0, rx, ry, c, n) => { for (let k = 0; k < n; k++) { const a = k / n * 2 * Math.PI, q = P(c0[0] + Math.cos(a) * rx, c0[1] + Math.sin(a) * ry); put(shield, q[0], q[1], c); } };
+      const disc = (layer, c0, r, f) => { const [x0, y0] = P(c0[0], c0[1]), R = r * z;
+        for (let j = Math.max(0, Math.floor((y0 - R) / ch)); j < Math.min(lines, Math.ceil((y0 + R) / ch)); j++) for (let i = Math.max(0, Math.floor((x0 - R) / cw)); i < Math.min(cols, Math.ceil((x0 + R) / cw)); i++) {
+          const dx = ((i + .5) * cw - x0) / R, dy = ((j + .5) * ch - y0) / R, d = Math.hypot(dx, dy); if (d <= 1) layer[j * cols + i] = f(dx, dy, d); } };
+      const label = (layer, x, y, word) => { const q = P(x, y); [...word].forEach((c, n) => put(layer, q[0] + n * cw, q[1], c)); };
+      const au = earth[0] - sun[0], mercury = [sun[0] + Math.cos(t * 1.7) * au * .26, sun[1] + Math.sin(t * 1.7) * au * .26], venus = [sun[0] + Math.cos(t * .75 + 2) * au * .52, sun[1] + Math.sin(t * .75 + 2) * au * .52];
+      const moonR = W * .065, moon = [earth[0] + Math.cos(t * 1.25) * moonR, earth[1] + Math.sin(t * 1.25) * moonR], w = webb(t);
+      ring(sun, au * .26, au * .26, '.', 70); ring(sun, au * .52, au * .52, '.', 130); ring(sun, au, au, '·', 230); ring(earth, moonR, moonR, '.', 46); ring(l2, W * .055, H * .2, ':', 64);
+      for (let x = earth[0] + unit * .05; x < l2[0] - 8; x += cw * 3) { const q = P(x, l2[1]); put(shield, q[0], q[1], '-'); }   // the line from the Earth out to L2
+      for (let k = 1; k < 12; k++) { const o = webb(t - k * .09), q = P(o[0], o[1]); put(shield, q[0], q[1], k < 5 ? '*' : '.'); }     // where Webb has just been
+      disc(mirror, sun, unit * .078, (dx, dy, d) => d > .9 ? '+' : RAMP[Math.floor((.5 + .25 * Math.sin(dx * 6 + t * 2.1) + .25 * Math.sin(dy * 7 - t * 1.6)) * (RAMP.length - .01))]);
+      for (let k = 0; k < 40; k++) { const a = k / 40 * 2 * Math.PI, far = unit * (.095 + .022 * Math.sin(t * 3 + k * 2.4)), q = P(sun[0] + Math.cos(a) * far, sun[1] + Math.sin(a) * far); put(mirror, q[0], q[1], k % 2 ? '*' : '.'); }
+      disc(rig, earth, unit * .024, dx => dx < -.1 ? '@' : dx < .35 ? 'o' : ':');                  // lit on the side that faces the Sun
+      disc(rig, mercury, unit * .007, () => 'o'); disc(rig, venus, unit * .011, () => 'O'); disc(rig, moon, unit * .008, () => 'o');
+      { const q = P(l2[0], l2[1]); put(rig, q[0], q[1], '+'); }
+      { const q = P(w[0], w[1]); put(mirror, q[0] - cw, q[1], '<'); put(mirror, q[0], q[1], '#'); put(mirror, q[0] + cw, q[1], '>'); }
+      label(shield, sun[0] - cw, sun[1] + unit * .13, 'SUN'); label(shield, earth[0] - cw * 2, earth[1] + unit * .045, 'EARTH'); label(shield, moon[0] + cw * 2, moon[1], 'MOON');
+      label(shield, l2[0] + cw * 2, l2[1], 'L2'); label(rig, w[0] + cw * 3, w[1] - ch, 'WEBB');
+      show(t, 5);
+    }
+    let over = false, holding = true, frame = 0, answered = 0, zoomAt = 0, t0 = performance.now(); const timers = [], opened = t0;
     const finish = () => { if (over) return; over = true; cancelAnimationFrame(frame); timers.forEach(clearTimeout); removeEventListener('keydown', skip, true); box.remove(); svg.remove(); };
-    const skip = e => { if (e.type === 'keydown' && !['Enter', ' ', 'Escape'].includes(e.key)) return; e.preventDefault(); e.stopPropagation(); finish(); };
+    const skip = e => { if (e.type === 'keydown' && !['Enter', ' ', 'Escape'].includes(e.key)) return; e.preventDefault(); e.stopPropagation(); if (holding && e.key !== 'Escape') enter(); else finish(); };
     addEventListener('keydown', skip, true); box.addEventListener('pointerdown', skip);
     const wait = ms => new Promise(done => timers.push(setTimeout(done, ms)));
     const DEPLOY = 2100, FLY = 1350;
@@ -2564,7 +2599,26 @@
       draw(t, clamp(ms / 800), Math.floor(clamp((ms - 350) / 1250) * 18.99), clamp((ms - 1500) / 600), phased, S, yaw);
       frame = requestAnimationFrame(tick);
     };
-    // PHASING: what the page needs, each timed for real
+    // L2 HALO ORBIT, waiting; then APPROACH, when asked in
+    const hold = now => { if (over || !holding) return; drawSolar((now - opened) / 1000, 1, 0, 0, 0, 0); frame = requestAnimationFrame(hold); };
+    function enter() {
+      holding = false; prompt.hidden = true; cancelAnimationFrame(frame);
+      if (still) return load();
+      stage('APPROACH');
+      const at = performance.now(), tE = (at - opened) / 1000, j = webb(tE), FAR = 950;
+      const fly = now => {
+        if (over) return;
+        const k = clamp((now - at) / FAR), e = k * k * (3 - 2 * k), z = Math.exp(k * k * 4.4);
+        drawSolar(tE + (now - at) / 4000, z, j[0] + (cx - j[0]) * e, j[1] + (cy - j[1]) * e, j[0], j[1]);
+        if (k < 1) frame = requestAnimationFrame(fly); else load();
+      };
+      frame = requestAnimationFrame(fly);
+    }
+    stage('L2 HALO ORBIT');
+    if (still) drawSolar(2, 1, 0, 0, 0, 0); else frame = requestAnimationFrame(hold);
+    // DEPLOY, PHASING, FIRST LIGHT. PHASING is what the page needs, each timed for real
+    function load() {
+    t0 = last = performance.now();
     const systems = [['media folder', '/status'], ['saved scans', '/plans'], ['history', '/runs'], ['immich', '/immich']].map(([name, path]) => {
       const row = el('div', 'opening-row'), word = el('b'); row.append(el('span', null, name), el('i'), word); row.style.visibility = 'hidden'; log.append(row);
       const answer = fetch('/api' + path).then(r => r.ok ? 'ok' : 'no answer', () => 'no answer').then(w => ({ w, ms: Math.round(performance.now() - t0) }));
@@ -2582,6 +2636,7 @@
       if (still) return finish();
       stage('FIRST LIGHT'); log.style.visibility = 'hidden'; zoomAt = performance.now();
     })();
+    }
   }
 
   // ---- go ------------------------------------------------------------------------------------------
