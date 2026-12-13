@@ -1368,10 +1368,12 @@ def _make_dirs(cfg, folder):
     while d.startswith(cfg.root + os.sep) and not os.path.isdir(d):
         new.append(d)
         d = os.path.dirname(d)
-    os.makedirs(folder, exist_ok=True)
     st = os.stat(cfg.root)
-    for d in new:
+    os.makedirs(d, exist_ok=True)
+    for d in reversed(new):   # the NAS share's ACLs give a new folder mode 000; give it the owner and rwx like library/
+        os.makedirs(d, exist_ok=True)
         try:
+            os.chmod(d, 0o700)
             os.chown(d, st.st_uid, st.st_gid)
         except PermissionError:
             pass

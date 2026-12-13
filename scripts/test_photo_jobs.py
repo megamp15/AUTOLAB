@@ -1371,6 +1371,26 @@ class UnzipInbox(Library):
         self.assertTrue(plan['unzipped'][0]['trashed'])
         self.assertIn('Unpacked 1 zip file (2 files)', plan['notes'][0])
 
+    def test_what_a_zip_unpacks_can_be_opened_even_when_the_share_makes_new_files_mode_000(self):
+        # The NAS share's ACLs give anything root creates mode 000, which Finder could not open.
+        self.zip('_inbox/loose/takeout.zip', {'Takeout/Photos/a.jpg': 'A', 'Takeout/Photos/a.jpg.json': '{}'})
+        real = unzip.unpack
+        def born_000(*a, **k):
+            old = os.umask(0o777)
+            try:
+                return real(*a, **k)
+            finally:
+                os.umask(old)
+        unzip.unpack = born_000
+        try:
+            self.scan()
+        finally:
+            unzip.unpack = real
+        for rel in ('_inbox/loose/Takeout/Photos/a.jpg', '_inbox/loose/Takeout/Photos/a.jpg.json'):
+            self.assertEqual(stat.S_IMODE((self.root / rel).stat().st_mode), 0o666, rel)
+        for rel in ('_inbox/loose/Takeout', '_inbox/loose/Takeout/Photos', '_trash/_inbox/loose'):
+            self.assertEqual(stat.S_IMODE((self.root / rel).stat().st_mode), 0o700, rel)
+
     def test_a_zip_in_an_event_folder_opens_inside_that_event(self):
         self.zip('_inbox/events/2022_10_Trip/pics.zip', {'one.jpg': 'A', 'sub/two.jpg': 'B'})
         self.scan()
