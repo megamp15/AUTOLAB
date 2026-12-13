@@ -34,6 +34,14 @@ def _same(path, info):
     return os.path.isfile(path) and os.path.getsize(path) == info.file_size and _crc(path) == info.CRC
 
 
+def _own(fh, owner):
+    """An unpacked file gets the share owner's uid/gid and rw for them, like the rest of the share.
+    Without this a scan run as root left Takeout photos as root, mode 000, which Finder cannot open."""
+    if os.geteuid() == 0:
+        os.fchown(fh.fileno(), owner.st_uid, owner.st_gid)
+    os.fchmod(fh.fileno(), 0o666)
+
+
 def _spot(dest, info):
     """Where this member goes: its own path, or, if that holds something different, the first
     "name (n).ext" that is free or already holds exactly this member. (path, already_there)."""
@@ -103,13 +111,15 @@ def unpack(cfg, path, progress, spent):
             out['note'] = f'there is not enough free space to unpack it ({need / 2**30:.1f} GiB needed)'
             return out
         written = []
+        owner = os.stat(cfg.root)       # what the zip writes belongs to the media share's owner, not root
         try:
             for n, (i, target, there) in enumerate(plan, 1):
                 if not there:
-                    os.makedirs(os.path.dirname(target), exist_ok=True)
+                    core._make_dirs(cfg, os.path.dirname(target))
                     part = target + PART
                     try:
                         with zf.open(i) as src, open(part, 'wb') as dst:
+                            _own(dst, owner)
                             while True:
                                 b = src.read(CHUNK)
                                 if not b:
@@ -151,7 +161,7 @@ def unpack(cfg, path, progress, spent):
         out['note'] = 'it changed while it was being unpacked, so it was kept'
         return out
     dst = cfg.abs(core.trash_dst(cfg, rel))
-    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    core._make_dirs(cfg, os.path.dirname(dst))
     os.rename(path, dst)
     out['trashed'] = cfg.rel(dst)
     return out
