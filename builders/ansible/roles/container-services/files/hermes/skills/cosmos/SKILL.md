@@ -1,23 +1,24 @@
 ---
 name: cosmos
-description: "Add, tick off, move and look up things in the owner's COSMOS apps: reminders and training sessions."
+description: "Add, tick off, move and look up things in the owner's COSMOS apps: reminders, training sessions and health."
 version: 1.0.0
 author: AUTOLAB
 license: MIT
 platforms: [linux]
 metadata:
   hermes:
-    tags: [COSMOS, Reminders, Training, Personal]
+    tags: [COSMOS, Reminders, Training, Health, Personal]
     related_skills: []
 ---
 
-# COSMOS: reminders and training
+# COSMOS: reminders, training and health
 
 ## When to use
 
 The owner asks to be reminded of something, says they did something that is
 on their list, asks what is due, or tells you about a workout, climb, run or
-other training that their watch did not record. COSMOS is the owner's own
+other training that their watch did not record, reports a measurement or how
+their day felt, or asks about their sleep, heart or activity. COSMOS is the owner's own
 app; what you write there shows on their phone at once.
 
 ## How
@@ -35,6 +36,9 @@ COSMOS.
 | "forget about the library books" | `reminders_list`, then `reminders_delete` |
 | "I did 40 minutes of yoga", "bouldered for an hour, sent two V4s" | `training_log_session` |
 | "what did I train this week" | `training_sessions` or `training_overview` |
+| "I weighed 74.2 this morning" | `health_log_samples` |
+| "felt rough today, slept badly, had coffee late" | `health_note_day` |
+| "how did I sleep this week", "how is my resting heart rate" | `health_overview`, `health_series` or `health_day` |
 
 Details that matter:
 
@@ -62,3 +66,7 @@ Details that matter:
 - Delete only when the owner asks for it to go. A thing they did is ticked.
 - Never log a dose or anything about medications. You have no tool for it,
   and it is not yours to record.
+- Health is private. Answer the owner's health questions in the chat only:
+  nothing about their health goes into the vault, a note, the feed or your
+  memory, and you do not bring it up unasked. Report numbers as COSMOS gives
+  them; do not diagnose.
