@@ -504,6 +504,21 @@ autolab_services_cosmos_dump_keep: 14
 # The owner's time zone. Apple Health's shortcut sends times without a zone,
 # and a day of steps or a night of sleep is a day on this clock.
 autolab_services_cosmos_timezone: "America/Chicago"
+# What the agents' token (Hermes, through the cosmos MCP server) may do in
+# COSMOS, one scope per app and direction. COSMOS refuses a tool whose scope is
+# not here. Add an app's scopes when its tools are meant to be used.
+autolab_services_cosmos_mcp_scopes:
+  - system:read
+  - notes:read
+  - notes:write
+  - feed:read
+  - feed:write
+  - reminders:read
+  - reminders:write
+  - training:read
+  - training:write
+  - health:read
+  - health:write
 # The folder the observability stack writes status.json into, mounted read-only
 # into cosmos-api for the Homelab app. Same host as these services.
 autolab_services_cosmos_lab_status_dir: "{{ autolab_obs_root | default('/opt/autolab/observability') }}/homepage/site"
