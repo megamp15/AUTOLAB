@@ -196,11 +196,12 @@ it reaches, and how, in order of trust:
 | the vault | checkout at `/workspace/vault`, read and write | fine-grained PAT, one repo |
 | the owner's finances | Sure's API from the `finance-sure` skill; GETs only | `HERMES_SURE_API_KEY`, a **read-only** key |
 | the lab itself | the public AUTOLAB repository at `/workspace/autolab`, read-only mount, refreshed every run; the `autolab` skill | none |
-| COSMOS notes | the `cosmos` MCP server at `http://cosmos-api:3000/mcp?agent=hermes`, on the internal `cosmos-agents` network: list, search, read, write, move, rename, trash. Notes it writes are signed `hermes` and start unverified | `COSMOS_MCP_TOKEN` in `data/.env`, scopes `system:read notes:read notes:write feed:read feed:write` |
+| COSMOS notes | the `cosmos` MCP server at `http://cosmos-api:3000/mcp?agent=hermes`, on the internal `cosmos-agents` network: list, search, read, write, move, rename, trash. Notes it writes are signed `hermes` and start unverified | `COSMOS_MCP_TOKEN` in `data/.env`, scopes in `COSMOS_MCP_SCOPES` (see [cosmos.md](cosmos.md)) |
 | COSMOS feed | the same `cosmos` MCP server: `feed_pending` and `feed_post`, used by the 6-hourly `feed` cron job to write the news COSMOS shows (COSMOS `docs/feed.md`) | the same token |
+| COSMOS reminders, training and health | the same `cosmos` MCP server, with the `cosmos` skill: add, tick, move and delete reminders; log a training session the watch did not record; read health metrics, log a measurement, add to a day's journal. No medication tools. Health answers stay in the chat: the skill forbids writing them to the vault, a note or memory | the same token |
 | Grafana, Prometheus, Loki | mcp-grafana, when wired into `mcp_servers` | the Viewer service account |
 
-The two lab skills are installed under `data/skills/autolab-lab/` from
+The lab's skills (`autolab`, `finance-sure`, `cosmos`) are installed under `data/skills/autolab-lab/` from
 `files/hermes/skills/`, next to the bundled ones. They say what the agent may
 do and, more to the point, what it may not: no writes to Sure, no financial
 detail into the vault, no secrets, no pushing the lab from the checkout. It
