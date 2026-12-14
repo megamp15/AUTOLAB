@@ -1364,6 +1364,7 @@ def set_event(cfg, plan, moment, name=None):
 
 
 def _make_dirs(cfg, folder):
+    """Make a folder and the ones above it. Returns the folders it made, top first."""
     new, d = [], folder
     while d.startswith(cfg.root + os.sep) and not os.path.isdir(d):
         new.append(d)
@@ -1380,6 +1381,27 @@ def _make_dirs(cfg, folder):
             os.chown(d, st.st_uid, st.st_gid)
         except PermissionError:
             pass
+    return list(reversed(new))
+
+
+def _made_in_family(cfg, made):
+    """The family folders a run made, as relative paths: Undo takes them away again once empty, as the
+    family share is otherwise never pruned (the family's own empty folders stay)."""
+    return [cfg.rel(d) for d in made if side(cfg.rel(d)) == FAMILY]
+
+
+def _unmake(cfg, rels):
+    """Remove these folders, deepest first, each only when nothing (but junk) is left in it."""
+    for rel in sorted(rels, key=lambda r: r.count('/'), reverse=True):
+        d = cfg.abs(rel)
+        try:
+            names = os.listdir(d)
+        except OSError:
+            continue
+        if all(n in JUNK or n.startswith('._') for n in names):
+            for n in names:
+                os.remove(os.path.join(d, n))
+            os.rmdir(d)
 
 
 FICLONE = 0x40049409
@@ -1465,12 +1487,14 @@ def apply_moves(cfg, moves, progress=_noop, record=None):
                 entry.update(status='skipped', note='something is already at the destination')
             else:
                 try:
-                    _make_dirs(cfg, os.path.dirname(dst))
+                    made = _make_dirs(cfg, os.path.dirname(dst))
                     _clone(src, dst)
                 except OSError as e:
                     entry.update(status='error', note=str(e))
                 else:
                     entry['status'] = 'copied'
+                    if made := _made_in_family(cfg, made):
+                        entry['made'] = made
             run['moves'].append(entry)
             progress(i, total, 'copying')
             if record and i % 200 == 0:
@@ -1486,11 +1510,13 @@ def apply_moves(cfg, moves, progress=_noop, record=None):
             entry.update(status='skipped', note='something is already where the copy goes')
         else:
             try:
-                _make_dirs(cfg, os.path.dirname(dst))
+                made = _make_dirs(cfg, os.path.dirname(dst))
                 _move(src, dst)
             except OSError as e:
                 entry.update(status='error', note=str(e))
             else:
+                if made := _made_in_family(cfg, made):
+                    entry['made'] = made
                 if m.get('set_date'):          # before any copy, so the copy has the date too
                     from . import nodate
                     why = nodate.write_date(dst, m['set_date'])
@@ -1498,7 +1524,8 @@ def apply_moves(cfg, moves, progress=_noop, record=None):
                 if m.get('also'):
                     entry['also'] = m['also']
                     try:
-                        _make_dirs(cfg, os.path.dirname(cfg.abs(m['also'])))
+                        if made := _made_in_family(cfg, _make_dirs(cfg, os.path.dirname(cfg.abs(m['also'])))):
+                            entry['made'] = entry.get('made', []) + made
                         _clone(dst, cfg.abs(m['also']))
                     except OSError as e:
                         entry.update(also_error=str(e))
@@ -1558,4 +1585,5 @@ def undo_run(cfg, run, progress=_noop):
             result['restored'] += 1
         progress(i, len(done), 'putting back')
     prune_empty(cfg, True)
+    _unmake(cfg, {d for m in done for d in m.get('made', ())})
     return result

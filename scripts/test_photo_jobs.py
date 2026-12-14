@@ -2796,6 +2796,18 @@ class FiledPhotos(Library):
         mode = stat.S_IMODE(os.stat(self.root / '_family/New_Folder').st_mode)
         self.assertNotEqual(mode, 0o700)          # the owner's private mode is for the personal folder only
 
+    def test_undo_takes_away_a_family_folder_the_run_made_and_leaves_the_familys_own(self):
+        os.makedirs(self.root / '_family/Their_Empty_Folder')                  # the family's own, empty on purpose
+        os.makedirs(self.root / '_family/2025_09_Japan_Trip')
+        japan = 'library/2025/09/2025_09_Japan'
+        both = self.move([f'{japan}/IMG_1.HEIC'], {'family': '2025_Trips/Japan', 'copy': True})     # two new folders
+        only = self.move([f'{japan}/IMG_2.JPG'], {'family': '2025_09_Japan_Trip'})                # one that exists
+        core.undo_run(self.cfg, self.app.jobs.run(only['run']))
+        core.undo_run(self.cfg, self.app.jobs.run(both['run']))
+        left = sorted(p.name for p in (self.root / '_family').iterdir())
+        self.assertEqual(left, ['2025_09_Japan_Trip', 'Their_Empty_Folder'])
+        self.assertIn(f'{japan}/IMG_2.JPG', self.tree())
+
     def test_family_folder_names_stay_inside_the_family_share(self):
         japan = 'library/2025/09/2025_09_Japan/IMG_2.JPG'
         for name in ('', '_family', '../x', '_duplicates', '_family/_trash', '.hidden', '#recycle', 'a//b'):
