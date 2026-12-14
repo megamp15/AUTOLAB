@@ -244,6 +244,14 @@ destination gets `_1`. Each move is one run in History with Undo, and Immich is 
 This is also the way back for a real photo the sorter took for a saved picture: open
 `_other/saved`, tick it, and move it to an event or loose.
 
+**Family** decides photo by photo who an event is for. Mine only is doing nothing. **Both** leaves
+the ticked photos where they are, in Immich, and puts a copy in a folder of the family share
+(`/media/_family`), an existing one or a new name; on this NAS the copy is a reflink and takes no
+extra space. **Family only** moves them there, out of the library and Immich. A photo already in
+that family folder (same name, same bytes) is left out. Undo takes a copy away again, unless it
+has changed since. A new folder in the family share keeps the share's own permissions, so the
+family can open it; only folders on the owner's side get the owner's private mode.
+
 ## Seeing the photos
 
 Every row with a photo shows a thumbnail; click it to open the photo large. On a duplicate row

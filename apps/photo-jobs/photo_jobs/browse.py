@@ -2,8 +2,9 @@
 
 The sorter decides where a photo goes once. This is the second look: every event folder in the
 library and every folder under _other, the photos inside, and a move for the ones that belong in
-another event, in an event of their own, loose in their month, in _other or in _trash. A move here
-is a run like any other: it is in History and Undo puts everything back.
+another event, in an event of their own, loose in their month, in _other or in _trash; or a photo
+that belongs to the family too, moved to the family share or copied there. A move here is a run like
+any other: it is in History and Undo puts everything back.
 """
 import collections
 import os
@@ -76,6 +77,18 @@ def files(cfg, rel, group='', offset=0, limit=200, q='', ext=''):
             'matching': len(shown), 'types': types, 'offset': offset, 'files': shown[offset:offset + limit]}
 
 
+def _family_folder(name):
+    """A folder in the family share, named as it is there (`2021_12_Dec_Tamu_Graduation`, or a
+    folder inside one), as a path under _family. A new name makes a new folder."""
+    parts = name.replace('\\', '/').strip().strip('/').split('/')
+    if parts and parts[0] == core.FAMILY:
+        parts = parts[1:]
+    if not parts or any(not p.strip() or p != p.strip() or p.startswith(('.', '#', '@')) for p in parts) \
+            or parts[0] in (core.DUPS, core.TRASH):
+        raise ValueError('name a folder in the family share, like 2021_12_Dec_Tamu_Graduation')
+    return '/'.join([core.FAMILY, *parts])
+
+
 def _target(cfg, to):
     """What `to` asks for, checked: (how, value). Raises for anything else."""
     if to.get('trash'):
@@ -88,6 +101,8 @@ def _target(cfg, to):
         return 'other', to['other']
     if to.get('event'):
         return 'event', str(to['event'])
+    if to.get('family'):
+        return ('copy' if to.get('copy') else 'family'), _family_folder(str(to['family']))
     if to.get('folder'):
         folder = _browsable(cfg, str(to['folder']))
         if not os.path.isdir(cfg.abs(folder)):
@@ -101,7 +116,10 @@ def moves(cfg, rels, to):
     other folder of the media folder but _trash (the inbox too, for a photo you place by hand). `to` is one of
     {'folder': an existing event or _other folder}, {'event': a name, 'month': 'YYYY-MM'} for an
     event of their own (the month defaults to the earliest photo's), {'loose': True} for the
-    library by month with no event, {'other': 'screenshots' or 'saved'}, {'trash': True}.
+    library by month with no event, {'other': 'screenshots' or 'saved'}, {'trash': True},
+    {'family': a folder in the family share} to move them there (family only), and the same with
+    'copy': True to leave them here and put a copy there (in both). A photo already in that family
+    folder, the same bytes under the same name, is left out.
 
     A Live Photo's clip and a photo's sidecar go with it and keep the same name. A name already at
     the destination gets _1, _2. `left` lists what cannot go, with why: nothing there is touched."""
@@ -152,6 +170,12 @@ def moves(cfg, rels, to):
         if folder is not None and os.path.dirname(cfg.rel(head)) == folder:
             left.append({'src': cfg.rel(head), 'note': 'already there'})
             continue
+        if how in ('family', 'copy') and all(
+                core._same_copy(p, cfg.abs(f'{folder}/{"".join(pairs.filed(os.path.basename(p)))}'))
+                if os.path.isfile(cfg.abs(f'{folder}/{"".join(pairs.filed(os.path.basename(p)))}')) else False
+                for p in members):
+            left.append({'src': cfg.rel(head), 'note': f'already in {folder}'})
+            continue
         sidecars = {}                          # sidecar -> the file it describes
         for p in members:
             for side in (p + '.xmp', pairs.split(p)[0] + '.xmp'):
@@ -174,5 +198,5 @@ def moves(cfg, rels, to):
             n += 1
         for src, dst in names.items():
             taken.add(dst.lower())
-            out.append({'src': cfg.rel(src), 'dst': dst, 'kind': 'trash' if folder is None else 'refile'})
+            out.append({'src': cfg.rel(src), 'dst': dst, 'kind': 'trash' if folder is None else 'copy' if how == 'copy' else 'refile'})
     return out, left

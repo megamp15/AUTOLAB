@@ -2764,6 +2764,44 @@ class FiledPhotos(Library):
                 self.app.jobs.start_refile(rels, to)
         self.assertIsNone(self.app.jobs.status())
 
+    def test_one_event_splits_photo_by_photo_into_mine_family_only_and_both(self):
+        self.put('_family/2025_09_Japan_Trip/old.jpg', 'theirs', '2025-09')
+        japan = 'library/2025/09/2025_09_Japan'
+        before = self.tree()
+        both = self.move([f'{japan}/IMG_1.HEIC'], {'family': '2025_09_Japan_Trip', 'copy': True})         # in both
+        only = self.move([f'{japan}/IMG_2.JPG'], {'family': '_family/2025_09_Japan_Trip'})                # family only
+        tree = self.tree()
+        self.assertEqual((both['failed'], only['failed']), ([], []))
+        for kept in ('IMG_1.HEIC', 'IMG_1.MOV', 'IMG_1.HEIC.xmp', 'IMG_3.JPG'):                         # IMG_3 is mine only: untouched
+            self.assertIn(f'{japan}/{kept}', tree)
+        self.assertNotIn(f'{japan}/IMG_2.JPG', tree)
+        self.assertEqual([t for t in tree if t.startswith('_family/2025_09_Japan_Trip/')],
+                         ['_family/2025_09_Japan_Trip/IMG_1.HEIC', '_family/2025_09_Japan_Trip/IMG_1.HEIC.xmp', '_family/2025_09_Japan_Trip/IMG_1.MOV',
+                          '_family/2025_09_Japan_Trip/IMG_2.JPG', '_family/2025_09_Japan_Trip/old.jpg'])
+        self.assertEqual((self.root / '_family/2025_09_Japan_Trip/IMG_1.HEIC').read_text(), 'still')
+        run = self.app.jobs.run(both['run'])
+        self.assertEqual({m['status'] for m in run['moves']}, {'copied'})
+        self.assertEqual(self.app.jobs.runs()[0]['counts']['copied'], 0)       # newest first: the family-only move
+        self.assertEqual(next(r for r in self.app.jobs.runs() if r['id'] == both['run'])['counts']['copied'], 3)
+        with self.assertRaises(ValueError):                                     # already in both: nothing to copy
+            self.app.jobs.start_refile([f'{japan}/IMG_1.HEIC'], {'family': '2025_09_Japan_Trip', 'copy': True})
+        core.undo_run(self.cfg, self.app.jobs.run(only['run']))
+        core.undo_run(self.cfg, run)
+        self.assertEqual(self.tree(), before)
+
+    def test_a_new_family_folder_keeps_the_family_shares_own_permissions(self):
+        os.makedirs(self.root / '_family', exist_ok=True)
+        os.chmod(self.root / '_family', 0o755)
+        self.move(['library/2025/09/2025_09_Japan/IMG_2.JPG'], {'family': 'New_Folder', 'copy': True})
+        mode = stat.S_IMODE(os.stat(self.root / '_family/New_Folder').st_mode)
+        self.assertNotEqual(mode, 0o700)          # the owner's private mode is for the personal folder only
+
+    def test_family_folder_names_stay_inside_the_family_share(self):
+        japan = 'library/2025/09/2025_09_Japan/IMG_2.JPG'
+        for name in ('', '_family', '../x', '_duplicates', '_family/_trash', '.hidden', '#recycle', 'a//b'):
+            with self.assertRaises(ValueError, msg=name):
+                self.app.jobs.start_refile([japan], {'family': name})
+
     def test_an_inbox_photo_can_be_placed_by_hand_with_its_clip(self):
         self.put('_inbox/phone/IMG_9.HEIC', 'still', '2025-09')
         self.put('_inbox/phone/IMG_9.MOV', 'clip', '2025-09')
