@@ -1370,8 +1370,11 @@ def _make_dirs(cfg, folder):
         d = os.path.dirname(d)
     st = os.stat(cfg.root)
     os.makedirs(d, exist_ok=True)
+    family = side(cfg.rel(folder)) == FAMILY
     for d in reversed(new):   # the NAS share's ACLs give a new folder mode 000; give it the owner and rwx like library/
         os.makedirs(d, exist_ok=True)
+        if family:            # the family share's own ACLs decide who reads it: the owner's 700 would lock the family out
+            continue
         try:
             os.chmod(d, 0o700)
             os.chown(d, st.st_uid, st.st_gid)
@@ -1455,6 +1458,24 @@ def apply_moves(cfg, moves, progress=_noop, record=None):
             continue
         src, dst = cfg.abs(m['src']), cfg.abs(m['dst'])
         entry = {'src': m['src'], 'dst': m['dst'], 'kind': m['kind'], 'status': 'moved', 'note': ''}
+        if m['kind'] == 'copy':                # the file stays; a copy goes to dst (a photo kept in both folders)
+            if not os.path.lexists(src):
+                entry.update(status='skipped', note='the file is no longer there')
+            elif os.path.lexists(dst):
+                entry.update(status='skipped', note='something is already at the destination')
+            else:
+                try:
+                    _make_dirs(cfg, os.path.dirname(dst))
+                    _clone(src, dst)
+                except OSError as e:
+                    entry.update(status='error', note=str(e))
+                else:
+                    entry['status'] = 'copied'
+            run['moves'].append(entry)
+            progress(i, total, 'copying')
+            if record and i % 200 == 0:
+                record(run)
+            continue
         if not os.path.lexists(src):
             entry.update(status='skipped', note='the file is no longer there')
         elif os.path.lexists(dst):
@@ -1508,10 +1529,20 @@ def _unlike_keeper(cfg, m):
 
 def undo_run(cfg, run, progress=_noop):
     """Put back every move of the run that was made, newest first. Never overwrites."""
-    done = [m for m in run['moves'] if m['status'] == 'moved']
+    done = [m for m in run['moves'] if m['status'] in ('moved', 'copied')]
     result = {'restored': 0, 'skipped': [], 'not_restorable': sum(1 for m in run['moves'] if m['status'] == 'deleted')}
     for i, m in enumerate(reversed(done), 1):
         src, dst = cfg.abs(m['src']), cfg.abs(m['dst'])
+        if m['status'] == 'copied':            # undoing a copy takes the copy away, if it is still the same
+            if not os.path.lexists(dst):
+                result['skipped'].append({'path': m['dst'], 'note': 'no longer there'})
+            elif os.path.lexists(src) and not _same_copy(src, dst):
+                result['skipped'].append({'path': m['dst'], 'note': 'the copy has changed since; left there'})
+            else:
+                _remove(dst)
+                result['restored'] += 1
+            progress(i, len(done), 'putting back')
+            continue
         if not os.path.lexists(dst):
             result['skipped'].append({'path': m['dst'], 'note': 'no longer there'})
         elif os.path.lexists(src):

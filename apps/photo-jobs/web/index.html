@@ -780,7 +780,7 @@
     let msg = 'Done.';
     if (run) {
       const c = run.counts;
-      msg = [c.edited && `${c.edited.toLocaleString()} edited`, c.moved && `${c.moved.toLocaleString()} moved`, c.deleted && `${c.deleted.toLocaleString()} deleted for good`,
+      msg = [c.edited && `${c.edited.toLocaleString()} edited`, c.moved && `${c.moved.toLocaleString()} moved`, c.copied && `${c.copied.toLocaleString()} copied`, c.deleted && `${c.deleted.toLocaleString()} deleted for good`,
              c.skipped && `${c.skipped.toLocaleString()} skipped because they had changed`, c.error && `${c.error} failed`].filter(Boolean).join(' · ') + '.';
       if (run.kind === 'trash') msg = msg.replace(' moved', ' moved to _trash') + ' Look through _trash and empty it when you are sure.';
       if (run.kind === 'set-date') msg = msg.replace(' moved', ' dated and moved to the Inbox') + ' Scan the Inbox to file them.';
@@ -788,7 +788,7 @@
       else if (run.immich_scan?.status === 'failed') msg += ` Immich scan could not be queued: ${run.immich_scan.error}. Start a scan in Albums before creating albums.`;
     }
     row.append(el('span', 'status-ok', '●'), el('span', 'grow', msg));
-    if (run && (run.counts.moved || run.counts.edited) && !run.undone) { const u = el('button', 'btn small', 'Undo'); u.onclick = () => undo(run.id); row.append(u); }
+    if (run && (run.counts.moved || run.counts.copied || run.counts.edited) && !run.undone) { const u = el('button', 'btn small', 'Undo'); u.onclick = () => undo(run.id); row.append(u); }
     box.append(row); return box;
   }
 
@@ -1925,15 +1925,17 @@
   function moveFiled(paths, seen, here = state.filed.open) {
     const F = state.filed, s = paths.length === 1 ? '' : 's', inOther = here.startsWith('_other/');
     const firstMonth = seen.map(f => (f.taken || '').slice(0, 7)).filter(Boolean).sort()[0] || '';
-    const c = { how: 'folder', folder: '', q: '', name: '', month: firstMonth, other: inOther && here.includes('screenshots') ? 'saved' : 'screenshots' };
+    const c = { how: 'folder', folder: '', q: '', name: '', month: firstMonth, other: inOther && here.includes('screenshots') ? 'saved' : 'screenshots',
+                fam: '', famQ: '', famNew: inOther ? '' : here.split('/').pop(), both: true, famList: null };
     const events = (F.list ? F.list.events : []).filter(e => e.path !== here);
     const draw = () => {
-      dlg.replaceChildren(el('h2', null, `Move ${paths.length.toLocaleString()} photo${s}`));
-      const hows = segmented([['folder', 'Another event', 'Into an event folder that exists'], ['event', 'New event', 'A new event folder for these'], ['loose', 'Loose', 'In the library by month, in no event'],
-                              ['other', '_other', 'Out of the library: Immich stops showing them'], ['trash', '_trash', 'To look over and empty yourself']], c.how, v => { c.how = v; draw(); });
+      dlg.replaceChildren(el('h2', null, `${c.how === 'family' && c.both ? 'Copy' : 'Move'} ${paths.length.toLocaleString()} photo${s}`));
+      const hows = segmented([['folder', 'Event', 'Into another event folder that exists'], ['event', 'New event', 'A new event folder for these'], ['loose', 'Loose', 'In the library by month, in no event'],
+                              ['other', '_other', 'Out of the library: Immich stops showing them'], ['family', 'Family', 'Into a folder of the family share: in both, or family only'],
+                              ['trash', '_trash', 'To look over and empty yourself']], c.how, v => { c.how = v; draw(); });
       const detail = el('div'); detail.style.cssText = 'margin-top:14px;min-height:96px';
-      const go = el('button', 'btn primary', 'Move'), cancel = el('button', 'btn quiet', 'Cancel'); cancel.onclick = () => dlg.close();
-      const ready = () => { go.disabled = (c.how === 'folder' && !c.folder) || (c.how === 'event' && (!c.name.trim() || !/^\d{4}-(0[1-9]|1[0-2])$/.test(c.month))); };
+      const go = el('button', 'btn primary', c.how === 'family' && c.both ? 'Copy' : 'Move'), cancel = el('button', 'btn quiet', 'Cancel'); cancel.onclick = () => dlg.close();
+      const ready = () => { go.disabled = (c.how === 'family' && !(c.fam || c.famNew.trim())) || (c.how === 'folder' && !c.folder) || (c.how === 'event' && (!c.name.trim() || !/^\d{4}-(0[1-9]|1[0-2])$/.test(c.month))); };
       const text = t => { const p = el('p', 'muted', t); p.style.margin = '0'; return p; };
       if (c.how === 'folder') {
         const find = el('input', 'field'), list = el('div', 'pick'); find.placeholder = 'Find an event'; find.value = c.q; find.autocomplete = 'off'; find.spellcheck = false; find.style.width = '100%'; find.setAttribute('aria-label', 'Find an event');
@@ -1955,10 +1957,24 @@
       else if (c.how === 'other') {
         detail.append(segmented([['screenshots', 'screenshots', 'Screens, recordings and graphics'], ['saved', 'saved', 'Pictures sent to you or saved from an app']], c.other, v => { c.other = v; draw(); }));
         const p = text(`They go to _other/${c.other}/<year>. Immich does not scan _other, so they leave it at the next library scan.`); p.style.marginTop = '10px'; detail.append(p);
+      } else if (c.how === 'family') {
+        detail.append(segmented([['both', 'Both', 'They stay here, in Immich, and a copy goes to the family folder. On this NAS the copy takes no extra space.'],
+                                 ['only', 'Family only', 'They leave your library and Immich, and go to the family folder']], c.both ? 'both' : 'only', v => { c.both = v === 'both'; draw(); }, 'Whose'));
+        const find = el('input', 'field'), list = el('div', 'pick'); find.placeholder = 'Find a family folder'; find.value = c.famQ; find.autocomplete = 'off'; find.spellcheck = false; find.style.cssText = 'width:100%;margin-top:10px'; find.setAttribute('aria-label', 'Find a family folder');
+        const fresh = el('input', 'field'); fresh.placeholder = 'like 2021_12_Dec_Tamu_Graduation'; fresh.value = c.fam ? '' : c.famNew; fresh.autocomplete = 'off'; fresh.spellcheck = false; fresh.style.cssText = 'width:100%;margin-top:4px'; fresh.setAttribute('aria-label', 'New family folder');
+        const fill = () => { list.replaceChildren(...(c.famList || []).filter(n => !c.famQ || n.toLowerCase().includes(c.famQ.toLowerCase())).map(n => {
+          const b = el('button', n === c.fam ? 'on' : ''); b.type = 'button'; b.append(el('span', null, n));
+          b.onclick = () => { c.fam = n; fresh.value = ''; fill(); ready(); }; return b; }));
+          if (!list.children.length) list.append(text(c.famList === null ? 'Loading the family folders…' : 'No family folder matches: name a new one below.')); };
+        find.oninput = () => { c.famQ = find.value; fill(); };
+        fresh.oninput = () => { c.famNew = fresh.value; c.fam = ''; fill(); ready(); };
+        if (c.famList === null) api('/folders?' + qs({ path: '_family' })).then(r => { c.famList = r.folders.filter(n => !n.startsWith('_')); fill(); }).catch(() => { c.famList = []; fill(); });
+        const freshLab = text('Or a new folder in the family share:'); freshLab.style.marginTop = '10px';
+        fill(); detail.append(find, list, freshLab, fresh);
       } else detail.append(text('They go to _trash, under the folder they were in. Nothing is deleted: look through _trash and empty it yourself.'));
       const row = el('div', 'row'); row.style.cssText = 'justify-content:flex-end;margin-top:18px';
       go.onclick = async () => {
-        const to = c.how === 'folder' ? { folder: c.folder } : c.how === 'event' ? { event: c.name.trim(), month: c.month } : c.how === 'loose' ? { loose: true } : c.how === 'other' ? { other: c.other } : { trash: true };
+        const to = c.how === 'family' ? { family: c.fam || c.famNew.trim(), copy: c.both } : c.how === 'folder' ? { folder: c.folder } : c.how === 'event' ? { event: c.name.trim(), month: c.month } : c.how === 'loose' ? { loose: true } : c.how === 'other' ? { other: c.other } : { trash: true };
         dlg.close(); try { watchJob((await api('/filed/move', { method: 'POST', body: { paths, to } })).job); render(); } catch (e) { fail(e); }
       };
       row.append(cancel, go); dlg.append(hows, detail, row); ready();
@@ -2381,10 +2397,10 @@
     state.runs.forEach(r => {
       const row = el('div', 'runs'), left = el('div'), c = r.counts;
       left.append(el('div', null, `${WHAT[r.kind] || 'Run'} · ${ago(r.started)}`));
-      left.append(el('div', 'why mono', [c.edited && `${c.edited} edited`, c.moved && `${c.moved} moved`, c.deleted && `${c.deleted} deleted for good`, c.skipped && `${c.skipped} skipped`, c.error && `${c.error} failed`].filter(Boolean).join(' · ')));
+      left.append(el('div', 'why mono', [c.edited && `${c.edited} edited`, c.moved && `${c.moved} moved`, c.copied && `${c.copied} copied`, c.deleted && `${c.deleted} deleted for good`, c.skipped && `${c.skipped} skipped`, c.error && `${c.error} failed`].filter(Boolean).join(' · ')));
       row.append(left); opens(row, () => openRun(r.id));
       if (r.undone) row.append(el('span', 'tag', 'undone'));
-      else if (!c.moved && !c.edited) row.append(el('span', 'tag', c.deleted ? 'deleted' : 'nothing to undo'));
+      else if (!c.moved && !c.copied && !c.edited) row.append(el('span', 'tag', c.deleted ? 'deleted' : 'nothing to undo'));
       else { const u = el('button', 'btn small', 'Undo'); u.disabled = busy(); u.onclick = () => undo(r.id); row.append(u); }
       list.append(row);
     });
@@ -2438,7 +2454,7 @@
   }
   const runview = $('#runview');
   runview.addEventListener('click', e => { if (e.target === runview) runview.close(); });
-  const STATUS = { moved: 'moved', deleted: 'deleted for good', skipped: 'skipped', error: 'failed', edited: 'edited' };
+  const STATUS = { moved: 'moved', copied: 'copied', deleted: 'deleted for good', skipped: 'skipped', error: 'failed', edited: 'edited' };
   const base = rel => rel.split('/').pop();
   // What a run did, file by file: where each went, what was deleted, what was skipped and why.
   async function openRun(id) {
@@ -2448,7 +2464,7 @@
     const top = el('div', 'row'), close = el('button', 'btn small quiet', 'Close'); close.onclick = () => runview.close();
     const c = first.counts, spec = first.spec || {};
     top.append(el('h2', 'grow', `${RUN_WHAT[first.kind] || 'Run'} · ${ago(first.started)}`));
-    if (!first.undone && (c.moved || c.edited)) { const u = el('button', 'btn small', 'Undo'); u.disabled = busy(); u.onclick = () => { runview.close(); undo(id); }; top.append(u); }
+    if (!first.undone && (c.moved || c.copied || c.edited)) { const u = el('button', 'btn small', 'Undo'); u.disabled = busy(); u.onclick = () => { runview.close(); undo(id); }; top.append(u); }
     top.append(close);
     const said = [];
     if (first.dated_by_name) said.push('Each file got the date written in its own name');
@@ -2461,11 +2477,11 @@
     const note = el('div', 'muted', said.join(' · '));
     const chips = el('div', 'chips'), list = el('div', 'runrows'), more = el('div', 'muted'); more.style.padding = '8px 12px';
     const addRow = m => {
-      const gone = m.status === 'deleted', shown = m.status === 'moved' && !first.undone ? m.dst : m.src;
+      const gone = m.status === 'deleted', shown = (m.status === 'moved' || m.status === 'copied') && !first.undone ? m.dst : m.src;
       const row = el('div', 'runrow'), what = el('div'), tag = el('span', 'tag' + (m.status === 'error' ? ' status-bad' : ''), STATUS[m.status] || m.status);
       const pic = gone || !shown ? blank('GONE') : thumb(shown, () => openViewer([{ path: shown, label: STATUS[m.status] || '' }], base(m.src)), { label: '' });
       what.append(el('b', 'name', base(m.src)), el('div', 'why path', 'from ' + m.src));
-      if (m.dst) what.append(el('div', 'why path', (first.undone ? 'was moved to ' : 'to ') + m.dst));
+      if (m.dst) what.append(el('div', 'why path', (first.undone ? (m.status === 'copied' ? 'was copied to ' : 'was moved to ') : m.status === 'copied' ? 'copy in ' : 'to ') + m.dst));
       if (m.keep) what.append(el('div', 'why path', 'identical to the copy kept: ' + m.keep));
       if (m.before) {
         const b = m.before, was = [b.DateTimeOriginal && `date ${b.DateTimeOriginal}`, b.lat != null && `location ${b.lat}, ${b.lon}`, b.description && `description “${b.description}”`].filter(Boolean);

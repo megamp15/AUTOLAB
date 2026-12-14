@@ -122,7 +122,7 @@ class Jobs:
 
     def runs(self):
         return [{k: v for k, v in r.items() if k != 'moves'} | {
-            'counts': {s: sum(1 for m in r['moves'] if m['status'] == s) for s in ('moved', 'deleted', 'skipped', 'error', 'edited')}}
+            'counts': {s: sum(1 for m in r['moves'] if m['status'] == s) for s in ('moved', 'copied', 'deleted', 'skipped', 'error', 'edited')}}
             for r in self._list('runs')]
 
     def run(self, id_):
@@ -474,8 +474,8 @@ class Jobs:
         return self.start('trash', work)
 
     def start_refile(self, rels, to):
-        """Move filed photos to another event, an event of their own, loose in their month, _other
-        or _trash. One run in History; Undo puts them back."""
+        """Move filed photos to another event, an event of their own, loose in their month, _other,
+        _trash or a family folder, or copy them into a family folder too. One run in History; Undo puts them back."""
         moves, left = browse.moves(self.cfg, rels, to)
         if not moves:
             raise ValueError(left[0]['note'] if left else 'nothing to move')
@@ -489,7 +489,7 @@ class Jobs:
                 run['immich_scan'] = scan
                 record(run)
             self._forget(core.handled_by(run))
-            failed = [{'src': m['src'], 'note': m['note']} for m in run['moves'] if m['status'] != 'moved']
+            failed = [{'src': m['src'], 'note': m['note']} for m in run['moves'] if m['status'] not in ('moved', 'copied')]
             return {'run': run_id, 'failed': (left + failed)[:50], 'immich_scan': run.get('immich_scan')}
 
         return self.start('refile', work)

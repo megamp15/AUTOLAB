@@ -88,7 +88,8 @@ events. Photo Jobs offers screenshots, screen recordings and saved pictures for 
 it, and offers each trip (photos taken away from the usual places) as one event folder,
 `library/YYYY/MM/YYYY_MM_Place`, named offline from the photos' GPS. *Scan inbox + library* does
 the same for photos already filed. The *Events* tab is the second look: open an event or an
-`_other/` folder and move photos to another event, a new one, loose, `_other/` or `_trash`.
+`_other/` folder and move photos to another event, a new one, loose, `_other/` or `_trash`,
+or send them to the family folder, in both or family only, photo by photo.
 Rules and thresholds: `apps/photo-jobs/README.md`.
 
 **The family folder.** The shared folder `/volume1/media` (the family's photos,
