@@ -190,6 +190,14 @@ autolab_service_catalog:
   hermes:
     port: 8106
     login: plugin
+  # Hermes's OpenAI-compatible API server, for callers that are not people:
+  # Sure's chat reaches the finance profile at /p/finance/. Each profile has
+  # its own key, and the tailnet is the gate, as for hindsight-api.
+  hermes-api:
+    port: 8121
+    login: none
+    # Not a service of its own: routed wherever `hermes` runs.
+    with: hermes
   # Hindsight, the agents' shared memory (docs/gitops/hindsight.md). The
   # control plane is a page for a person: behind the passkey. The API is for
   # agents, which cannot answer a passkey: its own key, and the tailnet as the

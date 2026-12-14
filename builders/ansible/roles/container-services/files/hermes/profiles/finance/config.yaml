@@ -1,0 +1,31 @@
+# The finance profile: answers money questions from Sure's chat, read-only.
+# Copied by hand to /opt/autolab/services/hermes/data/profiles/finance/ on jwst;
+# Hermes owns the copy after that. docs/gitops/hermes.md, "Profiles".
+#
+# Subscriptions only. The Codex plan answers first (the owner asked for the
+# smarter model here); a used-up Codex quota drops to the Go plan. Codex luna
+# is left out: it shares sol's quota, so it would fail at the same moment.
+model:
+  provider: openai-codex
+  default: gpt-6.2-sol
+  base_url: https://chatgpt.com/backend-api/codex
+agent:
+  reasoning_effort: medium
+fallback_providers:
+  - provider: opencode-go
+    model: kimi-k3.1-pro
+  - provider: opencode-go
+    model: step-5
+  - provider: opencode-go
+    model: deepseek-v4.1-flash
+# Requests from Sure arrive on the API server. They get the shell, for curl
+# and python3 against Sure's read-only API, and nothing else: no files, web,
+# memory, skills, delegation or MCP. The instructions are in SOUL.md.
+platform_toolsets:
+  api_server: [terminal]
+terminal:
+  backend: local
+  cwd: /opt/data/profiles/finance/workspace
+  timeout: 60
+approvals:
+  mode: smart

@@ -441,6 +441,8 @@ jobs:
           AUTOLAB_HINDSIGHT_LLM_API_KEY: ${{ secrets.HINDSIGHT_OPENCODE_GO_API_KEY || secrets.HERMES_OPENCODE_GO_API_KEY }}
           AUTOLAB_SURE_OIDC_CLIENT_ID: ${{ secrets.SURE_OIDC_CLIENT_ID }}
           AUTOLAB_SURE_OIDC_CLIENT_SECRET: ${{ secrets.SURE_OIDC_CLIENT_SECRET }}
+          AUTOLAB_SURE_AI_API_KEY: ${{ secrets.SURE_OPENCODE_GO_API_KEY }}
+          AUTOLAB_SURE_HERMES_API_KEY: ${{ secrets.SURE_HERMES_API_KEY }}
           AUTOLAB_APPS_ADMIN_EMAIL: ${{ vars.APPS_ADMIN_EMAIL }}
         run: |
           out="$RUNNER_TEMP/extra-vars.json"
@@ -504,6 +506,8 @@ jobs:
               "autolab_services_hindsight_llm_api_key": os.environ.get("AUTOLAB_HINDSIGHT_LLM_API_KEY", ""),
               "autolab_services_sure_oidc_client_id": os.environ.get("AUTOLAB_SURE_OIDC_CLIENT_ID", ""),
               "autolab_services_sure_oidc_client_secret": os.environ.get("AUTOLAB_SURE_OIDC_CLIENT_SECRET", ""),
+              "autolab_services_sure_ai_api_key": os.environ.get("AUTOLAB_SURE_AI_API_KEY", ""),
+              "autolab_services_sure_hermes_api_key": os.environ.get("AUTOLAB_SURE_HERMES_API_KEY", ""),
               "autolab_services_admin_email": os.environ.get("AUTOLAB_APPS_ADMIN_EMAIL", ""),
               "autolab_services_pocketid_api_key": os.environ.get("AUTOLAB_SERVICES_POCKETID_API_KEY", ""),
               "autolab_services_jellyfin_api_key": os.environ.get("AUTOLAB_JELLYFIN_API_KEY", ""),

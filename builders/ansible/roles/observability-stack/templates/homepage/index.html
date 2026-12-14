@@ -1327,9 +1327,10 @@
     agents.append(
       aiCard('hermes', 'Hermes', 'WhatsApp agent · a container on jwst', 'hermes', m.link.labUrl('hermes'), [
         ['WhatsApp: your own number, self-chat, allowlist of one', 'none', 'linked device'],
-        ['main model gpt-6.1-sol', 'sub', 'ChatGPT / Codex'],
-        ['fallback kimi-k3 → glm-5.3 → qwen3.7-plus', 'key', 'OpenCode Go'],
-        ['subagents deepseek-v4.1-flash · side jobs glm-5.3-flash', 'key', 'OpenCode Go'],
+        ['main model gpt-6.2-sol', 'sub', 'ChatGPT / Codex'],
+        ['fallback gpt-6-luna → kimi-k3.1-pro → qwen4-max → glm-5.3', 'key', 'OpenCode Go'],
+        ['subagents deepseek-v4.1-flash · side jobs hy4-flash', 'key', 'OpenCode Go'],
+        ['finance profile: answers Sure’s chat on gpt-6.2-sol', 'key', 'its own API key · hermes-api.lab'],
         'works inside the vault checkout · no Docker socket'],
         [['hermes', '', ''], ['live', '', '']], !has('hermes')),
       aiCard('coder', 'Claude Code & Codex', 'coding agents · the workstation and the Mac', 'coder', '', [
@@ -1360,6 +1361,11 @@
         ['tagging and summaries, once its key is set', 'key', 'OpenCode Go'],
         ['Hermes and Claude Code through its API, not wired yet', 'key', 'Karakeep API key'],
         ['sign-in', 'none', 'Pocket ID']], [], !has('karakeep')),
+      aiCard('sure', 'Sure', 'personal finance · on nebula', 'sure', m.link.labUrl('sure'), [
+        ['Hermes reads it, never writes', 'ro', 'read-only API key'],
+        ['its chat, External: Hermes’s finance profile', 'key', 'finance profile key'],
+        ['its chat, Builtin: deepseek-v4.1-flash', 'key', 'OpenCode Go · its own service account'],
+        'every chat sends the figures it reads to that model provider'], [], !has('sure')),
       aiCard('hindsight', 'Hindsight', 'shared agent memory · one bank per project · on jwst', 'hindsight', m.link.labUrl('hindsight'), [
         ['Claude Code, Codex, OpenCode on the Mac', 'key', 'Hindsight API key · tailnet'],
         ['Hermes on hindsight-agents', 'key', 'Hindsight API key'],
@@ -1375,6 +1381,7 @@
       aiCard('opencode', 'OpenCode Go', 'open-weight models · $10 a month', 'opencode', 'https://opencode.ai/go', [
         ['Hermes fallback, subagents, side jobs', 'key', 'service account · models only'],
         ['Karakeep tagging', 'key', 'its own service account'],
+        ['Sure’s Builtin chat', 'key', 'its own service account'],
         ['Hindsight memory extraction', 'key', 'its own service account'],
         'dollar-capped per five hours, week and month; each model has its own allowance'], []),
       aiCard('anthropic', 'Anthropic', 'Claude Max', 'anthropic', '', [
@@ -1400,6 +1407,7 @@
     ['coder', 'signals', 'ro'], ['coder', 'vault', 'none'], ['coder', 'karakeep', 'key', true],
     ['cosmos-mcp', 'cosmos', 'ro'],
     ['hermes', 'hindsight', 'key'], ['coder', 'hindsight', 'key'], ['opencode', 'hindsight', 'key'],
+    ['hermes', 'sure', 'ro'], ['opencode', 'sure', 'key'],
   ];
   function drawAiWires() {
     const canvas = rowsEl.querySelector('.ai .a-canvas'); if (!canvas) return;

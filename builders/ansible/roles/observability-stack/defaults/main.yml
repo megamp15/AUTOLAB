@@ -579,6 +579,17 @@ autolab_obs_homepage_links:
     check:
       type: http
       target: "http://{{ autolab_tailscale_fqdn }}:{{ autolab_service_catalog.hermes.port }}/api/status"
+  # Hermes's API server: Sure's chat calls the finance profile here, with that
+  # profile's key. /health answers without one. docs/gitops/hermes.md.
+  - name: Hermes API
+    group: services
+    meta: agent API for Sure
+    url: "{{ autolab_obs_lab_url.format(name='hermes-api', raw='http://' ~ autolab_tailscale_fqdn ~ ':' ~ autolab_service_catalog['hermes-api'].port) }}"
+    icon: logs
+    enabled: "{{ 'hermes' in ((autolab_builder | default({})).services | default([])) }}"
+    check:
+      type: http
+      target: "http://{{ autolab_tailscale_fqdn }}:{{ autolab_service_catalog['hermes-api'].port }}/health"
   # Hindsight's control plane: banks, memories, mental models. /api/health
   # answers without the passkey. docs/gitops/hindsight.md.
   - name: Hindsight

@@ -29,11 +29,33 @@ were left on nebula, and its Pocket ID client was left in Pocket ID. Remove
 them by hand once nothing in it is wanted.
 
 **Sure holds financial data.** It is the one app whose sign-in page you should
-not hand out. No bank aggregator or AI provider is configured: those are
-credentials entered in its settings, and nothing here enters them. Sure's docs
+not hand out. No bank aggregator is configured. Its chat is (below). Sure's docs
 mention product analytics that is on by default; I could not confirm the switch
 that turns it off, so check its release notes (`POSTHOG_*`) before relying on it
 being silent.
+
+### Sure's assistant
+
+Sure's chat has one mode at a time for the whole household, picked in Sure:
+Settings → Self-Hosting → AI Assistant → Assistant type. Both are configured
+from `/etc/autolab/sure-ai.env`, so switching is that one dropdown.
+
+| type | answers with | costs | secret |
+|---|---|---|---|
+| Builtin | Sure's own finance tools on `deepseek-v4.1-flash` (`autolab_services_sure_ai_model`), OpenCode Go | the Go plan, which Hermes and Hindsight share | `SURE_OPENCODE_GO_API_KEY` |
+| External | Hermes's `finance` profile at `hermes-api.lab/p/finance/`, on `gpt-6.2-sol` | the Codex plan | `SURE_HERMES_API_KEY` |
+
+In External mode the "Agent" dropdown is read from Hermes's `/v1/models`:
+`finance` uses the profile's own model order, and the aliases in
+[hermes](hermes.md#model-aliases-for-api-callers) pin one model. The choice
+applies to every chat. Builtin speaks chat-completions only, so on Go it can
+use DeepSeek, Kimi, GLM or Step, not the GPT, Claude, MiniMax or Qwen models
+(those need the `responses` or `messages` API there).
+
+Every question sends the figures it reads to that model's provider. Sure
+also offers "None in app": no chat, and its MCP server at `/mcp` for outside
+agents. That MCP asks for the `read_write` scope, which is why Hermes reads
+the REST API with a read-only key instead.
 
 ### Sure upgrade (0.7.6-hotfix.1 to 2026.11.14-alpha)
 
