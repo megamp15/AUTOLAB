@@ -1264,6 +1264,7 @@
         COSMOS_TIMEZONE={{ autolab_services_cosmos_timezone }}
         COSMOS_VAULT_DIR=/vault
         COSMOS_VAULT_SYNC_URL=http://vault-sync:3100
+        COSMOS_APPLE_PROXY=http://vault-sync:3128
         COSMOS_HOMELAB_STATUS=/lab/status.json
         {% if 'hermes' in autolab_services_enabled %}
         COSMOS_HERMES_URL=http://hermes:8642
@@ -1275,6 +1276,7 @@
         VAULT_REMOTE={{ autolab_services_hermes_vault_repo }}
         VAULT_TOKEN={{ autolab_services_hermes_vault_token }}
         PORT=3100
+        TUNNEL_PORT=3128
     - name: cosmos-gateway
       content: |
         COSMOS_PROXY_TOKEN={{ autolab_cosmos_proxy_token }}

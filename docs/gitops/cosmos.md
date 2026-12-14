@@ -21,6 +21,7 @@ iPhone / browser ──▶ cosmos.lab.<zone> ──▶ horizon: Traefik + Pocket
                                   cosmos-api ──┴── cosmos-db (Postgres 17)
                                        │ volume cosmos-vault
                                cosmos-vault-sync ──▶ github.com (megamp15/cosmos-vault)
+                                       └ :3128 tunnel ─▶ *.icloud.com:443 (Apple Calendar)
 ```
 
 | container | does | reachable from |
@@ -28,7 +29,7 @@ iPhone / browser ──▶ cosmos.lab.<zone> ──▶ horizon: Traefik + Pocket
 | `cosmos-gateway` | serves the web build, proxies `/api/`, refuses any request without Traefik's token (403) | jwst's tailnet address, port 8105 |
 | `cosmos-api` | Fastify API; read-only filesystem, no capabilities, uid 1000 | the gateway only |
 | `cosmos-db` | Postgres 17 on the named volume `cosmos-data` | the API only |
-| `cosmos-vault-sync` | the cosmos-api image running `vault-sync`: pulls and pushes the notes vault (volume `cosmos-vault`, shared with the API) when the API asks, never on a timer. The only COSMOS container with a route out (`cosmos-sync` network) and the only one holding `COSMOS_VAULT_TOKEN` | the API only |
+| `cosmos-vault-sync` | the cosmos-api image running `vault-sync`: pulls and pushes the notes vault (volume `cosmos-vault`, shared with the API) when the API asks, never on a timer. The only COSMOS container with a route out (`cosmos-sync` network) and the only one holding `COSMOS_VAULT_TOKEN`. On port 3128 it is the API's only way to Apple Calendar: an HTTP CONNECT tunnel that opens to `*.icloud.com:443` and nothing else, so TLS runs from the API to Apple and the tunnel never sees the app-specific password | the API only |
 
 Defined in `roles/container-services/templates/services.d/cosmos.yml.j2`. The
 port and the `admin` login (Pocket ID `admins` group) are in the service

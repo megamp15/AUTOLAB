@@ -61,8 +61,10 @@
 
   # The one COSMOS container that reaches the internet, and the only one holding
   # COSMOS_VAULT_TOKEN. It pulls and pushes the vault when cosmos-api asks
-  # (the Notes app opening, a note saved), never on a timer. Same image as the
-  # API, another command. See COSMOS docs/notes.md.
+  # (the Notes app opening, a note saved), never on a timer. On port 3128 it is
+  # also the API's tunnel to Apple Calendar: HTTP CONNECT to *.icloud.com:443
+  # only, TLS end to end. Same image as the API, another command. See COSMOS
+  # docs/notes.md and docs/reminders.md.
   cosmos-vault-sync:
     image: {{ autolab_services_cosmos_registry }}/cosmos-api:{{ autolab_services_cosmos_image_tag }}
     command: ["node", "dist/src/vault-sync/main.js"]
