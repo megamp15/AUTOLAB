@@ -80,15 +80,18 @@ def _embedded(src, out):
 
 
 def cover(cfg, rel):
-    """The first photo in a folder (not a video), to stand for the folder: an event, an album. None if there is none."""
-    seen = 0
+    """The first photo in a folder, to stand for the folder: an event, an album. A folder with
+    only videos is shown by its first video, as a frame. None if there is neither."""
+    seen, video = 0, None
     for path in core.files_under(cfg.abs(rel)):
         seen += 1
-        if not os.path.islink(path) and core.is_media(path) and not is_video(path):
-            return cfg.rel(path)
+        if not os.path.islink(path) and core.is_media(path):
+            if not is_video(path):
+                return cfg.rel(path)
+            video = video or cfg.rel(path)
         if seen > 400:
             break
-    return None
+    return video
 
 
 def thumbnail(cfg, rel, width=240):

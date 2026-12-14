@@ -43,7 +43,9 @@ when you apply. Photos with no date are not in a moment (they go to `_no_date`).
 **Not photos.** The library Immich shows is for trips, people and events. A screenshot, a screen
 recording or a graphic (its name says so, the phone tagged it, or it is a PNG no camera made) is
 offered for `_other/screenshots/YYYY/`; a picture with no camera and no place in it (sent to you,
-downloaded) for `_other/saved/YYYY/`; `undated` stands in for the year when there is none. Immich
+downloaded) for `_other/saved/YYYY/`, unless it was taken on a day of an event you already have: then
+it is offered to that event. A camera-less JPEG in a photo's 4:3 shape (1536×2048) is a picture
+sent to you, not an iPad screen; an iPad screenshot is a PNG. `undated` stands in for the year when there is none. Immich
 scans only `library/`, so `_other` is out of its sight. They are the **screenshot** and **saved
 picture** chips: look, tick, apply. A photo you took of a sign or a receipt looks like any other
 photo and is not found this way.
@@ -233,13 +235,25 @@ again and the event files under its new month.
 ## Events: a second look at what is filed
 
 The **Events** tab lists every event folder in the library, newest first, and the folders under
-`_other/`, each with a cover and a count. Open one to see its photos oldest first, with a chip per
-day (per year in `_other/`) to look at one alone. A Live Photo is one tile.
+`_other/`, each with a cover and a count. The cover is the first photo (the first video's frame for
+an event with only videos); its address carries a version, so the browser keeps it until it changes.
+Open one to see its photos oldest first, with a chip per day (per year in `_other/`) to look at one
+alone. A Live Photo is one tile, whether its clip is Apple's `.MOV` or Google Takeout's `.MP4`.
+
+Above the cards, **Suggested for your events** offers renames and merges worked out from the dates
+inside each folder: a one-day event gets its day (`2025_05_Houston` → `2025_05_20_Houston`, as the
+sorter now names a one-day event), a name with a day its photos are not from takes the day they
+start, and two folders whose days overlap or touch become the bigger one. An event inside a trip
+of four days or more (a concert in the middle of it) is left apart. **Apply** is one run in History
+with Undo; **Dismiss** keeps that suggestion away for good (`state/tidy-dismissed.json`). A better
+word for a place (a trip named after the suburb it started in) still needs you: tick all and Move.
 
 Tick the photos that do not belong and **Move…** sends them to another event, to a new event
 (named `YYYY_MM_Words` like the rest; the month defaults to the earliest ticked photo's), loose
 into `library/<year>/<month>` by each photo's own date, to `_other/screenshots` or `_other/saved`,
-or to `_trash`. A clip goes with its still and a sidecar with its photo; a name already at the
+or to `_trash`. A clip goes with its still and its sidecars with the photo (`.xmp`, Google's
+`.json` in any of its names, an iPhone's `.AAE`); a sidecar ticked or sent with its photo is not
+refused, it simply travels along. A name already at the
 destination gets `_1`. Each move is one run in History with Undo, and Immich is asked to rescan.
 This is also the way back for a real photo the sorter took for a saved picture: open
 `_other/saved`, tick it, and move it to an event or loose.
