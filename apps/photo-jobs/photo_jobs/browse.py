@@ -16,21 +16,58 @@ MONTH = re.compile(r'^(19[7-9]\d|20\d\d)-(0[1-9]|1[0-2])$')
 OTHERS = (suggest.SHOTS, suggest.SAVED)
 
 
+SIDECAR = re.compile(r'\.(xmp|json|aae)$', re.I)
+
+
+def _sidecars(p):
+    """The files that describe `p` and go where it goes: IMG_1.HEIC.xmp or IMG_1.xmp, the
+    Google Takeout data (IMG_1.HEIC.json, IMG_1.HEIC.supplemental-metadata.json, IMG_1.json) and
+    the edits an iPhone saves (IMG_1.AAE)."""
+    folder, name = os.path.split(p)
+    stem = pairs.split(name)[0]
+    try:
+        names = os.listdir(folder)
+    except OSError:
+        return []
+    out = []
+    for n in sorted(names):
+        if not SIDECAR.search(n) or n == name:
+            continue
+        low, ext = n.lower(), os.path.splitext(n)[1].lower()
+        if (low.startswith(name.lower() + '.') and ext in ('.xmp', '.json')) \
+                or low in (stem.lower() + '.xmp', stem.lower() + '.json', stem.lower() + '.aae'):
+            out.append(os.path.join(folder, n))
+    return out
+
+
 def _media(folder):
     return [p for p in core.files_under(folder) if core.is_media(p)]
 
 
+def _cover(cfg, rel):
+    """The file a folder's card shows and a version for its address: the address changes when the
+    cover does, so the browser can keep a cover for a day and still never show a stale one."""
+    inside = previews.cover(cfg, rel)
+    if not inside:
+        return {'cover': None, 'version': ''}
+    try:
+        st = os.stat(cfg.abs(inside))
+    except OSError:
+        return {'cover': None, 'version': ''}
+    return {'cover': inside, 'version': f'{st.st_size:x}-{st.st_mtime_ns:x}'}
+
+
 def folders(cfg):
     """Every folder there is to look through: the library's events, newest first, and the folders
-    under _other, each with how many photos and videos it holds."""
+    under _other, each with how many photos and videos it holds and the file its card shows."""
     events = []
     for e in albums._events(cfg):
         rel = f'{cfg.library}/{e["path"]}'
         events.append({'path': rel, 'folder': e['folder'], 'title': e['title'], 'month': f'{e["year"]}-{e["month"]}',
-                       'photos': len(_media(cfg.abs(rel)))})
+                       'photos': len(_media(cfg.abs(rel))), **_cover(cfg, rel)})
     events.sort(key=lambda e: (e['month'], e['folder']), reverse=True)
-    other = [{'path': f'{suggest.OTHER}/{n}', 'folder': n, 'photos': len(_media(cfg.abs(f'{suggest.OTHER}/{n}')))}
-             for n in core.subfolders(cfg, suggest.OTHER)]
+    other = [{'path': f'{suggest.OTHER}/{n}', 'folder': n, 'photos': len(_media(cfg.abs(f'{suggest.OTHER}/{n}'))),
+              **_cover(cfg, f'{suggest.OTHER}/{n}')} for n in core.subfolders(cfg, suggest.OTHER)]
     return {'events': events, 'other': other}
 
 
@@ -121,12 +158,15 @@ def moves(cfg, rels, to):
     'copy': True to leave them here and put a copy there (in both). A photo already in that family
     folder, the same bytes under the same name, is left out.
 
-    A Live Photo's clip and a photo's sidecar go with it and keep the same name. A name already at
+    A Live Photo's clip and a photo's sidecars (.xmp, Google's .json, an iPhone's .AAE) go with it
+    and keep the same name; a sidecar listed among `rels` is not refused, it simply goes with its photo. A name already at
     the destination gets _1, _2. `left` lists what cannot go, with why: nothing there is touched."""
     how, value = _target(cfg, to)
     mains = []
     for rel in dict.fromkeys(rels):
         p = cfg.abs(rel)
+        if SIDECAR.search(p) and os.path.isfile(p):
+            continue                           # a sidecar listed with its photo: it goes with the photo
         parts = cfg.rel(p).split(os.sep)
         if len(parts) < 2 or parts[0] == core.TRASH or any(n.startswith('.') for n in parts) \
                 or not core.is_media(p) or not os.path.isfile(p):
@@ -178,9 +218,8 @@ def moves(cfg, rels, to):
             continue
         sidecars = {}                          # sidecar -> the file it describes
         for p in members:
-            for side in (p + '.xmp', pairs.split(p)[0] + '.xmp'):
-                if os.path.isfile(side):
-                    sidecars.setdefault(side, p)
+            for side in _sidecars(p):
+                sidecars.setdefault(side, p)
         n = 0
         while True:
             names = {}
@@ -192,7 +231,7 @@ def moves(cfg, rels, to):
                     names[p] = f'{folder}/{stem}{"_%d" % n if n else ""}{ext}'
             for side, p in sidecars.items():
                 names[side] = core.trash_dst(cfg, cfg.rel(side), taken) if folder is None else \
-                    (names[p] if side == p + '.xmp' else os.path.splitext(names[p])[0]) + '.xmp'
+                    names[p] + side[len(p):] if side.startswith(p) else pairs.split(names[p])[0] + side[len(pairs.split(p)[0]):]
             if folder is None or (len({v.lower() for v in names.values()}) == len(names) and all(free(v) for v in names.values())):
                 break
             n += 1

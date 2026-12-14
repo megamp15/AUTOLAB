@@ -15,7 +15,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from . import albums, browse, core, events, media_browser, metadata, nodate, previews
+from . import albums, browse, core, events, media_browser, metadata, nodate, previews, tidy
 from .immich import Immich, ImmichError
 from .jobs import Busy, Jobs, Missing
 
@@ -263,6 +263,15 @@ class App:
         if method == 'GET' and path == '/api/filed/files':
             return 200, browse.files(cfg, one('path'), one('group'), max(0, int(one('offset') or 0)),
                                      max(1, min(int(one('limit') or 200), 2000)), one('q'), one('type'))
+        if method == 'GET' and path == '/api/events/tidy':
+            return 200, {'suggestions': tidy.suggestions(cfg, fresh=one('fresh') == '1')}
+        if method == 'POST' and path == '/api/events/tidy':
+            sid = str(body.get('id') or '')
+            if body.get('action') == 'dismiss':
+                tidy.dismiss(cfg, sid)
+                return 200, {'dismissed': sid}
+            rels, to = tidy.files_of(cfg, sid)
+            return 202, {'job': j.start_refile(rels, to)}
         if method == 'POST' and path == '/api/filed/move':
             paths, to = body.get('paths', []), body.get('to')
             if not isinstance(paths, list) or len(paths) > 5000 or not isinstance(to, dict):
@@ -534,7 +543,10 @@ def handler(app):
                     app.media(rel)
                 if path == '/api/preview':
                     file = previews.thumbnail(app.cfg, rel, int(query.get('w', ['240'])[0] or 240))
-                    return self.stream(file, mimetypes.guess_type(file)[0] or 'image/jpeg', 'private, max-age=86400')
+                    # A folder's picture is its first photo, which a move can change: kept briefly. A file's is
+                    # kept a day, and a page that knows the file changed asks with a new version (v=).
+                    keep = 'private, max-age=300' if os.path.isdir(app.cfg.abs(rel)) else 'private, max-age=86400'
+                    return self.stream(file, mimetypes.guess_type(file)[0] or 'image/jpeg', keep)
                 return self.stream(app.cfg.abs(rel), mimetypes.guess_type(rel)[0] or 'application/octet-stream', 'private, max-age=300')
             except previews.NoPreview:
                 return self.send(404, {'error': 'no preview'})

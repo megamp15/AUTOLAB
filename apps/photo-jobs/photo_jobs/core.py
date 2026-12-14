@@ -336,7 +336,7 @@ class SortPlanner:
         self.cfg, self.progress, self.cache = cfg, progress, cache
         self.library, self.fact_cache = library, facts       # library: suggest moves for what is already filed too
         self.facts, self.times, self.guessed, self.kinds = {}, {}, {}, {}
-        self.suggestions, self.of_day = {}, {}
+        self.suggestions, self.of_day, self.event_on = {}, {}, {}
         self.moves, self.notes, self.taken, self.hashes = [], [], set(), {}
         self.alias = {}   # a planned destination -> the file that will be moved there
         self.sizes = collections.defaultdict(list)   # every sorted file, by size, for duplicates
@@ -437,6 +437,11 @@ class SortPlanner:
             if len(parts) > 3 and MONTH.match(parts[1]) and p in self.times:
                 events['/'.join([cfg.library, *parts[:3]])].add(suggest._day(self.times[p]))
         found, self.of_day = suggest.suggestions(photos, list(events.items()), remembered_names(cfg))
+        on = collections.defaultdict(set)                  # a day -> the event folders with photos from it
+        for folder, days in events.items():
+            for d in days:
+                on[str(d)].add(folder)
+        self.event_on = {d: next(iter(f)) for d, f in on.items() if len(f) == 1}
         self.suggestions = {x['id']: x for x in found}
         self.filed_media = filed
         return aside
@@ -457,6 +462,9 @@ class SortPlanner:
             s = self.suggestions.get(self.of_day.get(suggest.night_key(t))) or s
         if s and (s['kind'] in ('trip', 'night') or s['folder']):      # a trip, a night out, or a day that already has its event folder
             return 'trip', self.event_folder(s), f'{"night out" if s["kind"] == "night" else "trip"}: {s["where"]}', s
+        if kind == 'saved' and t and t[:10] in self.event_on:      # sent to you during an event you have: it goes with it
+            folder = self.event_on[t[:10]]
+            return 'trip', os.path.join(self.cfg.root, folder), f'sent or saved during {folder.rsplit("/", 1)[-1]}', None
         if kind == 'saved':
             return 'saved', os.path.join(self.cfg.root, suggest.other_folder(kind, t or year)), 'no camera and no place: received or downloaded', None
         return (None, None, None, s) if s else None

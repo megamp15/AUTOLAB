@@ -905,7 +905,13 @@
     else {
       t = el('img', 'thumb'); t.loading = 'lazy'; t.decoding = 'async'; t.alt = '';
       t.src = '/api/preview?' + qs({ path: rel, w, ...(version ? { v: version } : {}) });
-      t.onerror = () => { const b = fallback(); b.onclick = t.onclick; t.replaceWith(b); };
+      // A failed preview is not cached (the server says no-store), so one more try can still find it, made a
+      // moment later; after that the label stands in.
+      let tried = false;
+      t.onerror = () => {
+        if (!tried) { tried = true; setTimeout(() => { t.src = '/api/preview?' + qs({ path: rel, w, ...(version ? { v: version } : {}), retry: 1 }); }, 1500); return; }
+        const b = fallback(); b.onclick = t.onclick; t.replaceWith(b);
+      };
     }
     if (onopen && (folder || MEDIA_EXT.test(rel))) t.onclick = e => { e.preventDefault(); e.stopPropagation(); onopen(); };
     else t.style.cursor = 'default';
@@ -1106,7 +1112,9 @@
     b.className = 'cover-open media-tile'; b.title = f.path;
     const cap = el('span', 'photo-caption');
     cap.append(el('span', null, f.name), ...(detail ? [el('span', null, detail)] : []));
-    const preview = thumb(f.path, null, { folder: true, w: 640 }); preview.style.cursor = '';
+    // The cover file itself, with its version in the address, when the list says which it is: the browser keeps it
+    // until it changes. Without one, the folder's address still asks the server for its first photo.
+    const preview = f.cover ? thumb(f.cover, null, { w: 640, version: f.version }) : thumb(f.path, null, { folder: true, w: 640 }); preview.style.cursor = '';
     b.append(preview, cap);
     return b;
   }
@@ -1818,6 +1826,39 @@
     try { state.filed.list = await api('/filed'); } catch (e) { state.filed.list = { events: [], other: [] }; fail(e); }
     state.filed.listLoading = false;
     if (state.tab === 'filed') render();
+    loadTidy();
+  }
+  // Renames and merges for the events there are: read after the list, so the cards never wait for them.
+  async function loadTidy(fresh) {
+    const F = state.filed; F.tidy = null;
+    try { F.tidy = (await api('/events/tidy' + (fresh ? '?fresh=1' : ''))).suggestions; } catch (e) { F.tidy = []; fail(e); }
+    if (state.tab === 'filed' && !F.open) render();
+  }
+  const TIDY = { day: 'Add the day', date: 'Fix the day', merge: 'Merge' };
+  function tidyPanel(F) {
+    const box = el('div', 'panel'); box.style.marginBottom = '12px';
+    if (F.tidy == null) { box.append(el('div', 'muted', 'Looking for events to rename or merge…')); return box; }
+    if (!F.tidy.length) return null;
+    const head = el('h3', null, `Suggested for your events · ${F.tidy.length}`); head.style.marginTop = '0';
+    box.append(head,
+               el('div', 'muted', 'Nothing changes until you apply one. Each is one run in History, and Undo puts it back.'));
+    const list = el('div'); list.style.marginTop = '8px';
+    F.tidy.slice(0, F.tidyAll ? F.tidy.length : 12).forEach(s => {
+      const row = el('div', 'row'); row.style.cssText = 'gap:10px;align-items:center;padding:6px 0';
+      const from = s.paths[0].split('/').pop(), to = s.target.split('/').pop();
+      const what = el('div', 'grow');
+      what.append(el('div', null, `${TIDY[s.kind]}: ${from} → ${s.kind === 'merge' ? 'into ' : ''}${to}`), el('div', 'why', `${s.why} · ${s.photos} photo${s.photos === 1 ? '' : 's'}`));
+      const go = actionButton('Apply', async () => {
+        try { watchJob((await api('/events/tidy', { method: 'POST', body: { id: s.id } })).job); F.tidy = F.tidy.filter(x => x !== s); render(); } catch (e) { fail(e); loadTidy(true); }
+      }, 'primary');
+      const no = actionButton('Dismiss', async () => {
+        try { await api('/events/tidy', { method: 'POST', body: { id: s.id, action: 'dismiss' } }); F.tidy = F.tidy.filter(x => x !== s); render(); } catch (e) { fail(e); }
+      });
+      row.append(what, go, no); list.append(row);
+    });
+    box.append(list);
+    if (F.tidy.length > 12 && !F.tidyAll) box.append(actionButton(`Show all ${F.tidy.length}`, () => { F.tidyAll = true; render(); }));
+    return box;
   }
   async function loadFolder(append) {
     const F = state.filed, path = F.open, group = F.group, q = F.search || '', type = F.type || '';
@@ -1853,10 +1894,11 @@
     }
     const { events, other } = F.list;
     const done = doneBanner(F); if (done) main.append(done);
+    const tidyBox = tidyPanel(F); if (tidyBox) main.append(tidyBox);
     const panel = el('div', 'panel gallery-panel');
     const tools = el('div', 'toolbar'); tools.append(searchBox(F.q, v => { F.q = v; render(); }));
     const grid = el('div', 'shots'), q = F.q.toLowerCase();
-    const card = (e, title, sub) => coverButton({ path: e.path, name: title }, () => openFiled(e.path), sub);
+    const card = (e, title, sub) => coverButton({ path: e.path, name: title, cover: e.cover, version: e.version }, () => openFiled(e.path), sub);
     const n = e => `${e.photos.toLocaleString()} photo${e.photos === 1 ? '' : 's'}`;
     const shownOther = other.filter(o => !q || o.path.toLowerCase().includes(q)), shownEvents = events.filter(e => !q || e.folder.toLowerCase().includes(q));
     let year = '';

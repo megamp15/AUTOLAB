@@ -8,11 +8,14 @@ a pair whose halves were renamed apart is no longer recognisable and is treated 
 Amazon Photos downloads the clip as IMG_1234.mov.qt beside IMG_1234.heic. That is the same pair:
 `.mov.qt` (and a bare `.qt`) is a clip's extension here, and it is filed as `.mov`, the name
 Immich and every player know it by.
+
+Google Takeout gives the clip as IMG_1234.MP4 beside IMG_1234.HEIC (or .JPG). That is the same pair
+too, and stays .MP4: Immich links it to its still by name, as it does a .MOV.
 """
 import os
 
 STILLS = ('.heic', '.heif', '.jpg', '.jpeg')
-CLIPS = ('.mov', '.mov.qt', '.qt')
+CLIPS = ('.mov', '.mov.qt', '.qt', '.mp4')
 
 
 def split(path):

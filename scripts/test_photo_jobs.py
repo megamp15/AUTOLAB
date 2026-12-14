@@ -27,7 +27,7 @@ sys.path.insert(0, str(APP))
 sys.path.insert(0, str(APP / 'dev'))
 
 from fake_immich import FakeImmich, sha1b64  # noqa: E402
-from photo_jobs import browse, core, immich, jobs, metadata, nodate, pairs, places, previews, server, suggest, unzip  # noqa: E402
+from photo_jobs import browse, core, immich, jobs, metadata, nodate, pairs, places, previews, server, suggest, tidy, unzip  # noqa: E402
 
 FAKE_EXIFTOOL = (APP / 'dev/fake_exiftool.py').read_text()
 
@@ -2453,6 +2453,8 @@ class NotPhotos(Library):
         self.assertEqual(suggest.kind_of('IMG_3.JPG', {'cam': '', 'w': 1170, 'h': 2532}), 'screenshot')           # a screen saved as a JPEG
         self.assertEqual(suggest.kind_of('IMG_4.JPG', {**none, 'gps': [29.7, -95.3]}), 'photo')                   # it knows where it was taken
         self.assertEqual(suggest.kind_of('clip.MOV', none), 'photo')                                              # a video with no camera is still a video
+        self.assertEqual(suggest.kind_of('IMG_5.JPG', {'cam': '', 'w': 1536, 'h': 2048}), 'saved')                # 4:3 is a photo's shape too: sent, not a screen
+        self.assertEqual(suggest.kind_of('IMG_6.PNG', {'cam': '', 'w': 1536, 'h': 2048}), 'screenshot')           # an iPad's screen is a PNG
 
     def test_inbox_screenshots_and_saved_pictures_go_to_other_by_year(self):
         self.put('_inbox/loose/IMG_1.PNG', 'shot', '2024-03')
@@ -2608,12 +2610,22 @@ class TripsAndDays(Library):
         self.assertEqual(self.dst('library/2025/09/T0.JPG'), 'library/2025/09/2025_09_Tokyo/T0.JPG')
         self.assertFalse(any(m['src'].endswith('E1.JPG') for m in self.plan['moves']))                           # already there
 
+    def test_a_picture_sent_during_an_event_you_have_goes_into_it(self):
+        for n in range(3):
+            self.photo(f'library/2024/03/2024_03_Wedding/W{n}.JPG', f'2024:03:09 1{n}:00:00', self.HOME)
+        self.put('_inbox/phone/fwd.jpg', 'forwarded', '2024:03:09 20:00:00')
+        self.put('_inbox/phone/other.jpg', 'another day', '2024:03:20 20:00:00')
+        self.where.update({'_inbox/phone/fwd.jpg': {'model': ''}, '_inbox/phone/other.jpg': {'model': ''}})
+        self.scan()
+        self.assertEqual(self.dst('_inbox/phone/fwd.jpg'), 'library/2024/03/2024_03_Wedding/fwd.jpg')
+        self.assertEqual(self.dst('_inbox/phone/other.jpg'), '_other/saved/2024/other.jpg')
+
     def test_a_busy_day_at_home_is_grouped_and_only_becomes_an_event_when_named(self):
         for n in range(41):
             self.photo(f'library/2025/05/B{n}.JPG' if n % 2 else f'_inbox/phone/B{n}.JPG', f'2025:05:20 1{n % 10}:{n:02d}:00', self.HOME)
         self.scan()
         day = next(s for s in self.plan['suggestions'].values() if s['kind'] == 'day')
-        self.assertEqual((day['name'], day['start']), ('2025_05_Houston', '2025-05-20'))
+        self.assertEqual((day['name'], day['start']), ('2025_05_20_Houston', '2025-05-20'))
         self.assertEqual(self.dst('_inbox/phone/B0.JPG'), 'library/2025/05/B0.JPG')                           # loose until you say so
         self.assertEqual(self.dst('library/2025/05/B1.JPG'), 'library/2025/05/B1.JPG')
         card = next(c for c in self.call('GET', '/api/plans/p1/moments')['moments'] if c['id'] == day['id'])
@@ -2827,12 +2839,94 @@ class FiledPhotos(Library):
         self.assertEqual(len(call('GET', '/api/filed')[1]['events']), 2)
         self.assertEqual(call('GET', '/api/filed/files', query={'path': ['_other/saved']})[1]['total'], 2)
         self.assertEqual(call('POST', '/api/filed/move', {'paths': ['_other/saved/2024/sent.jpg'], 'to': {'loose': True}})[0], 202)
+        for _ in range(200):                     # let the move finish before the folder is cleaned away
+            if self.app.jobs.status()['state'] != 'running':
+                break
+            time.sleep(0.02)
+
+    def test_google_and_iphone_sidecars_go_with_their_photo_and_may_be_listed(self):
+        japan = 'library/2025/09/2025_09_Japan/'
+        for name in ('IMG_2.JPG.json', 'IMG_2.JPG.supplemental-metadata.json', 'IMG_1.AAE', 'IMG_1.json'):
+            self.put(japan + name, 'data')
+        self.put(japan + 'IMG_20.JPG.json', 'not IMG_2')
+        result = self.move([japan + 'IMG_2.JPG', japan + 'IMG_2.JPG.json', japan + 'IMG_1.HEIC'], {'event': 'Kyoto', 'month': '2025-09'})
+        self.assertEqual(result['failed'], [])
+        self.assertEqual([t for t in self.tree() if 'Kyoto' in t], [f'library/2025/09/2025_09_Kyoto/{n}' for n in (
+            'IMG_1.AAE', 'IMG_1.HEIC', 'IMG_1.HEIC.xmp', 'IMG_1.MOV', 'IMG_1.json', 'IMG_2.JPG', 'IMG_2.JPG.json', 'IMG_2.JPG.supplemental-metadata.json')])
+        self.assertIn(japan + 'IMG_20.JPG.json', self.tree())
+
+
+class TidyEvents(Library):
+    """Renames and merges offered for the event folders there are, applied only when asked."""
+
+    def setUp(self):
+        super().setUp()
+        self.app = server.App(self.cfg)
+        lib = 'library/2025/05/2025_05_Houston/'                       # one day, named for its month
+        for n in range(3):
+            self.put(f'{lib}D{n}.JPG', f'day {n}', f'2025:05:20 1{n}:00:00')
+        self.put(lib + 'D0.MOV', 'its clip', '2025:05:20 10:00:00')
+        hal = 'library/2026/11/2026_11_01_Houston/'                     # named for the morning after
+        self.put(hal + 'H0.JPG', 'fri', '2026:10:30 21:00:00')
+        self.put(hal + 'H1.JPG', 'sat late', '2026:11:01 02:00:00')
+        self.put('library/2026/10/2026_10_31_Halloween/C0.JPG', 'costume', '2026:10:31 20:00:00')
+        trip = 'library/2026/10/2026_10_Peru/'                          # a trip, with a concert day inside it
+        for n, d in enumerate((5, 9, 12)):
+            self.put(f'{trip}P{n}.JPG', f'peru {n}', f'2026:10:{d:02d} 12:00:00')
+        self.put('library/2026/10/2026_10_10_BTS_Concert/B0.JPG', 'bts', '2026:10:10 21:00:00')
+        self.sync_dates()
+
+    def wait(self):
+        for _ in range(200):
+            job = self.app.jobs.status()
+            if job['state'] != 'running':
+                self.assertEqual(job['state'], 'done', job)
+                return job['result']
+            time.sleep(0.02)
+        self.fail('the job never finished')
+
+    def test_renames_and_merges_are_offered_and_a_day_inside_a_trip_is_left_alone(self):
+        found = {s['id']: s for s in tidy.suggestions(self.cfg, fresh=True)}
+        day = found['day:library/2025/05/2025_05_Houston']
+        self.assertEqual((day['to'], day['photos']), ({'event': '2025_05_20_Houston', 'month': '2025-05'}, 3))
+        date = found['date:library/2026/11/2026_11_01_Houston']
+        self.assertEqual(date['to'], {'event': '2026_10_30_Houston', 'month': '2026-10'})
+        merges = [s for s in found.values() if s['kind'] == 'merge']
+        self.assertEqual([(s['paths'], s['target']) for s in merges],
+                         [(['library/2026/10/2026_10_31_Halloween'], 'library/2026/11/2026_11_01_Houston')])
+        self.assertFalse(any('BTS' in i for i in found))                # inside Peru: kept apart on purpose
+
+    def test_applying_one_is_an_undoable_run_and_a_dismissed_one_stays_gone(self):
+        call = lambda m, p, body=None, query=None: self.app.route(m, p, query or {}, body or {})
+        before = self.tree()
+        self.assertEqual(call('POST', '/api/events/tidy', {'id': 'day:library/2025/05/2025_05_Houston'})[0], 202)
+        result = self.wait()
+        self.assertEqual([t for t in self.tree() if '2025/05' in t],
+                         [f'library/2025/05/2025_05_20_Houston/{n}' for n in ('D0.JPG', 'D0.MOV', 'D1.JPG', 'D2.JPG')])
+        core.undo_run(self.cfg, self.app.jobs.run(result['run']))
+        self.assertEqual(self.tree(), before)
+        call('POST', '/api/events/tidy', {'id': 'merge:library/2026/10/2026_10_31_Halloween>library/2026/11/2026_11_01_Houston', 'action': 'dismiss'})
+        ids = [s['id'] for s in call('GET', '/api/events/tidy', query={'fresh': ['1']})[1]['suggestions']]
+        self.assertNotIn('merge:library/2026/10/2026_10_31_Halloween>library/2026/11/2026_11_01_Houston', ids)
+        with self.assertRaises(ValueError):
+            call('POST', '/api/events/tidy', {'id': 'merge:nothing'})
+
+    def test_a_card_shows_its_cover_file_with_a_version_and_a_video_only_event_shows_its_video(self):
+        self.put('library/2024/01/2024_01_Clips/V0.MOV', 'only a video', '2024:01:02 10:00:00')
+        found = {e['path']: e for e in browse.folders(self.cfg)['events']}
+        self.assertEqual(found['library/2024/01/2024_01_Clips']['cover'], 'library/2024/01/2024_01_Clips/V0.MOV')
+        houston = found['library/2025/05/2025_05_Houston']
+        self.assertTrue(houston['cover'].endswith('.JPG') and houston['version'])
 
 
 class Pairs(unittest.TestCase):
     def test_pairing_is_by_folder_and_name(self):
         self.assertEqual(pairs.pairs(['/a/IMG_1.HEIC', '/a/IMG_1.MOV', '/b/IMG_1.MOV', '/a/IMG_2.MOV']),
                          {'/a/IMG_1.MOV': '/a/IMG_1.HEIC'})
+
+    def test_a_google_takeout_mp4_is_the_clip_of_its_still(self):
+        self.assertEqual(pairs.pairs(['/a/IMG_1.JPG', '/a/IMG_1.MP4', '/a/VID_2.MP4']), {'/a/IMG_1.MP4': '/a/IMG_1.JPG'})
+        self.assertEqual(pairs.filed('/a/IMG_1.MP4'), ('/a/IMG_1', '.MP4'))
 
     def test_two_stills_with_one_name_pair_with_neither(self):
         self.assertEqual(pairs.pairs(['/a/IMG_1.HEIC', '/a/IMG_1.JPG', '/a/IMG_1.MOV']), {})

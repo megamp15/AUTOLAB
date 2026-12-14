@@ -8,7 +8,8 @@ Two questions, both answered from facts ExifTool already read (date, GPS, camera
                the places you are usually at; a night out is an evening at home that runs late, counted
                to five the next morning, with the evenings beside it; a busy day is a day at home with
                many photos. Each is offered as one event folder: YYYY_MM_Place, named after where most
-               of its photos were taken, or YYYY_MM_DD_Night_Out for the evening it began.
+               of its photos were taken (YYYY_MM_DD_Place when it is one day), or YYYY_MM_DD_Night_Out for the
+               evening it began.
 
 Nothing here touches the disk or moves a file: the sorter turns the answers into moves that are
 reviewed and ticked like any other.
@@ -53,7 +54,9 @@ def kind_of(name, f):
     if ext in GRAPHICS and not cam:
         return 'screenshot'
     if ext in CAMERA_STILLS and not cam and not gps:
-        return 'screenshot' if dims in SCREENS else 'saved'
+        # 1536x2048 is an iPad's screen and also a photo's 4:3 shape: a JPEG that size is a picture
+        # sent to you (its camera data stripped), not a screen. An iPad screenshot is a PNG.
+        return 'screenshot' if dims in SCREENS and dims[0] * 4 != dims[1] * 3 else 'saved'
     return 'photo'
 
 
@@ -188,6 +191,8 @@ def suggestions(items, events=(), names=None):
         name, where = _name(points, home_cc, month)
         if nights:
             name, where = _night_name(nights), where or f'{first:%a %b} {first.day}'
+        elif name and first == last:                    # one day: the folder says which, as a night out does
+            name = f'{first:%Y_%m_%d}{name[7:]}'
         folder = existing(first, last + datetime.timedelta(1 if nights else 0))
         mine = next((n for day, n in sorted((names or {}).items()) if str(first) <= day <= str(last)), None)
         if folder:
