@@ -28,13 +28,14 @@ operator account, with two bind mounts:
 The gateway has no port and no Docker socket; the dashboard, in the same
 container, is the one published port (below). Everything the gateway does is outbound:
 WhatsApp through the Baileys bridge, the model provider, GitHub. Its own API
-server is on for one caller, the Chat app in COSMOS: it listens on 8642
-inside the container, no port is published for it, `cosmos-api` reaches it as
-`http://hermes:8642` over the internal `cosmos-agents` network, and every
-request needs `API_SERVER_KEY` (made once on the host, in
-`/etc/autolab/cosmos/hermes-key`, and given to both sides). Any other
-container on one of Hermes's networks can reach the port too, and gets
-nothing without the key. Both directories are on local disk: SQLite on NFS is the
+server has two callers. The Chat app in COSMOS reaches it as
+`http://hermes:8642` over the internal `cosmos-agents` network, with the
+default profile's `API_SERVER_KEY` (made once on the host, in
+`/etc/autolab/cosmos/hermes-key`, and given to both sides). Sure's chat
+reaches it from nebula at `hermes-api.lab.<zone>` (8121 on jwst's tailnet
+address), only at `/p/finance/`, with the finance profile's own key: a
+named profile refuses the default key, and the default refuses the finance
+key (both checked on 2026-12-14). Without a key nothing answers but `/health`. Both directories are on local disk: SQLite on NFS is the
 same corruption story as Postgres, and the vault's durable copy is GitHub.
 Neither is in the nightly dumps yet; losing `data` means pairing WhatsApp
 again and losing chat history, not notes.
@@ -79,7 +80,7 @@ roles across vendors stretches the plan rather than just diversifying it.
 | role | model | why |
 |---|---|---|
 | main | `gpt-6.2-sol` on the Codex subscription, reasoning `medium` | index 57 at about a quarter of Astra's cost per task; `kimi-k3.1-pro` until the login is done |
-| main fallback | `kimi-k3.1-pro`, `qwen4-max`, `glm-5.3` | a used-up Codex quota drops to the cheap plan; the two smartest Go models with a usable allowance, then the one with the largest |
+| main fallback | `gpt-6-luna` (Codex), then `kimi-k3.1-pro`, `qwen4-max`, `glm-5.3` (Go) | luna first since 2026-12-10; a used-up Codex quota drops to the cheap plan: the two smartest Go models with a usable allowance, then the one with the largest |
 | delegation (subagents) | `deepseek-v4.1-flash` | cheap, fast, native tool calling; about 43,000 requests per 5 hours on Go |
 | compression, titles | `hy4-flash` (then `glm-5.3-flash`) | throwaway work on the fastest, cheapest model |
 | vision | `gemini-4-argon` | the open models on the list are text-only |
@@ -197,7 +198,7 @@ it reaches, and how, in order of trust:
 | the owner's finances | Sure's API from the `finance-sure` skill; GETs only | `HERMES_SURE_API_KEY`, a **read-only** key |
 | the lab itself | the public AUTOLAB repository at `/workspace/autolab`, read-only mount, refreshed every run; the `autolab` skill | none |
 | COSMOS notes | the `cosmos` MCP server at `http://cosmos-api:3000/mcp?agent=hermes`, on the internal `cosmos-agents` network: list, search, read, write, move, rename, trash. Notes it writes are signed `hermes` and start unverified | `COSMOS_MCP_TOKEN` in `data/.env`, scopes in `COSMOS_MCP_SCOPES` (see [cosmos.md](cosmos.md)) |
-| COSMOS feed | the same `cosmos` MCP server: `feed_pending` and `feed_post`, used by the 6-hourly `feed` cron job to write the news COSMOS shows (COSMOS `docs/feed.md`) | the same token |
+| COSMOS feed | the same `cosmos` MCP server: `feed_pending` and `feed_post`, used by the nightly `feed` cron job to write the news COSMOS shows (COSMOS `docs/feed.md`) | the same token |
 | COSMOS reminders, training and health | the same `cosmos` MCP server, with the `cosmos` skill: add, tick, move and delete reminders; log a training session the watch did not record; read health metrics, log a measurement, add to a day's journal. No medication tools. Health answers stay in the chat: the skill forbids writing them to the vault, a note or memory | the same token |
 | Grafana, Prometheus, Loki | mcp-grafana, when wired into `mcp_servers` | the Viewer service account |
 
@@ -219,10 +220,8 @@ check-mode runs.
 
 ### Sure's own assistant
 
-Separately from Hermes, Sure's in-app AI chat runs on any OpenAI-compatible
-endpoint. In Sure: Settings → Self-Hosting → AI: base URL
-`https://opencode.ai/zen/go/v1`, a Go service-account key of its own, model
-`kimi-k3`. No redeploy. A ChatGPT subscription cannot be used there.
+Sure's in-app chat runs one of two ways, chosen in Sure under Settings →
+Self-Hosting → AI Assistant; see [apps](apps.md#sures-assistant).
 
 ## Secrets
 
@@ -293,7 +292,33 @@ all (`gateway.multiplex_profiles: true`), so a profile needs no container of its
 | Profile | For | Tools | Jobs |
 |---|---|---|---|
 | `default` | the owner's chat agent: WhatsApp, the vault, COSMOS, Sure | everything in "Context" | none scheduled |
-| `feed` | writes the COSMOS news feed every six hours | COSMOS `feed_pending`, `feed_post` | `feed` |
+| `feed` | writes the COSMOS news feed once a night, 03:00 Central | COSMOS `feed_pending`, `feed_post` | `feed` |
+| `finance` | answers Sure's chat (External assistant) from Sure's read-only API | `terminal` only, for curl and python3; its instructions are in `SOUL.md` | none |
+
+The finance profile's files are kept in
+`builders/ansible/roles/container-services/files/hermes/profiles/finance/`
+and copied by hand; its `.env` holds only `OPENCODE_GO_API_KEY`, `SURE_URL`,
+`SURE_API_KEY` (the read-only one) and its own `API_SERVER_KEY`, which is the
+`SURE_HERMES_API_KEY` secret. Main model `gpt-6.2-sol` on Codex, then
+`kimi-k3.1-pro`, `step-5`, `deepseek-v4.1-flash` on Go; luna is left out
+because it shares sol's quota. A question costs about three model calls and
+10,000 tokens (measured 2026-12-14). It has a shell inside Hermes's
+container, so it can read what the default profile can; what limits it is
+who can call it (one key, held by Sure) and `approvals.mode: smart`.
+
+### Model aliases for API callers
+
+`platforms.api_server.model_routes` in `data/config.yaml` names models a
+caller can ask for. `/v1/models` lists them after the profile's own name, so
+they show up in Sure's agent picker, and a request naming one runs on it:
+
+| alias | model |
+|---|---|
+| `codex-sol`, `codex-astra`, `codex-luna` | `gpt-6.2-sol`, `gpt-6.2-astra`, `gpt-6-luna` on Codex |
+| `go-kimi`, `go-step`, `go-deepseek` | `kimi-k3.1-pro`, `step-5`, `deepseek-v4.1-flash` on Go |
+
+In a WhatsApp or COSMOS chat, `/model <name> --provider <provider>` switches
+that chat only, and `/model reset` switches back.
 
 Why a job gets its own profile: an agent sends its whole conversation again on every step, so
 a run costs the fixed text times the number of steps. In the default profile the fixed text is

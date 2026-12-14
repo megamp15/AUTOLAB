@@ -811,6 +811,18 @@
   notify: Restart the services stack
   when: "'hindsight' in autolab_services_enabled"
 
+# Rewritten every run, so rotating either key is `gh secret set` and a rerun.
+- name: Write Sure's chat providers
+  ansible.builtin.template:
+    src: sure-ai.env.j2
+    dest: /etc/autolab/sure-ai.env
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true
+  notify: Restart the services stack
+  when: "'sure' in autolab_services_enabled"
+
 - name: Create code-server persistent state and workspace
   ansible.builtin.file:
     path: "{{ item }}"

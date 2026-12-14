@@ -243,6 +243,7 @@ autolab_services_ports:
   novaflix: "{{ autolab_service_catalog.novaflix.port }}"
   novaflix_admin: "{{ autolab_service_catalog['novaflix-admin'].port }}"
   hermes: "{{ autolab_service_catalog.hermes.port }}"
+  hermes_api: "{{ autolab_service_catalog['hermes-api'].port }}"
   hindsight: "{{ autolab_service_catalog.hindsight.port }}"
   hindsight_api: "{{ autolab_service_catalog['hindsight-api'].port }}"
   jellyfin: "{{ autolab_service_catalog.jellyfin.port }}"
@@ -336,6 +337,18 @@ autolab_services_sure_oidc_client_id: ""
 autolab_services_sure_oidc_client_secret: ""
 autolab_services_karakeep_password_login: true
 autolab_services_sure_password_login: true
+# Sure's chat, two ways, picked in Sure: Settings -> Self-Hosting -> AI
+# Assistant. Builtin: Sure's own tools on an OpenCode Go model, with a Go key
+# of its own (SURE_OPENCODE_GO_API_KEY). External: Hermes's finance profile,
+# on the Codex plan, with that profile's key (SURE_HERMES_API_KEY). Either key
+# unset leaves that way unconfigured. docs/gitops/apps.md, "Sure's assistant".
+autolab_services_sure_ai_api_key: ""
+autolab_services_sure_ai_base_url: "https://opencode.ai/zen/go/v1"
+# Sure's Builtin speaks chat-completions only: on Go that is DeepSeek, Kimi,
+# GLM or Step, not the GPT, Claude, MiniMax or Qwen models.
+autolab_services_sure_ai_model: "deepseek-v4.1-flash"
+autolab_services_sure_hermes_api_key: ""
+autolab_services_sure_hermes_url: "https://hermes-api.{{ autolab_services_dash_label }}.{{ autolab_services_dash_zone }}/p/finance/v1/chat/completions"
 # Limits, not reservations. Measured idle: Sure's web and worker ~375 MB each,
 # the rest well under 400 MB.
 autolab_services_memory:
@@ -395,7 +408,9 @@ autolab_services_credential_specs:
 # nothing is tagged. Never an Anthropic credential. docs/gitops/karakeep.md.
 autolab_services_karakeep_ai_api_key: ""
 autolab_services_karakeep_ai_base_url: "https://opencode.ai/zen/go/v1"
-autolab_services_karakeep_ai_text_model: "kimi-k3"
+# deepseek-v4.1-flash: about 43,000 requests per 5 hours on Go, against 98
+# for kimi-k3. docs/gitops/hermes.md, "Which model does what".
+autolab_services_karakeep_ai_text_model: "deepseek-v4.1-flash"
 autolab_services_karakeep_ai_image_model: "gemini-4-argon"
 # The largest video kept with a bookmark, in MB. Reels and shorts are a few
 # MB; this stops a two-hour stream from filling the share.

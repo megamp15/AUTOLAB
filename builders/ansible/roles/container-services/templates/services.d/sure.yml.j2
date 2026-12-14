@@ -1,7 +1,8 @@
   # Personal finance: accounts, budgets, net worth. The most sensitive thing
   # here, so: tailnet only, Pocket ID, its files on the NAS, its database
-  # dumped nightly and restore-tested, and no bank aggregator or AI service
-  # enabled (those are credentials in its settings, off unless someone adds them).
+  # dumped nightly and restore-tested, and no bank aggregator. Its chat runs on
+  # OpenCode Go or on Hermes's finance profile (sure-ai.env), and every chat
+  # sends the figures it reads to that model provider.
   # docs/gitops/apps.md.
   sure:
     image: {{ autolab_services_images.sure }}
@@ -16,6 +17,7 @@
     env_file:
       - /etc/autolab/sure.env
       - /etc/autolab/sure-oidc.env
+      - /etc/autolab/sure-ai.env
     environment: &sure_env
       SELF_HOSTED: "true"
       # Traefik terminates TLS: Rails must believe the request was https, and
@@ -68,6 +70,7 @@
     env_file:
       - /etc/autolab/sure.env
       - /etc/autolab/sure-oidc.env
+      - /etc/autolab/sure-ai.env
     environment: *sure_env
     volumes:
       - type: bind

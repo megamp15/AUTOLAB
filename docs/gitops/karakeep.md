@@ -48,8 +48,8 @@ by signing in.
 ## Tagging
 
 Any OpenAI-compatible endpoint. Here: OpenCode Go, a service-account key of
-Karakeep's own in the `KARAKEEP_OPENCODE_GO_API_KEY` secret, `kimi-k3` for
-text and `gemini-4-argon` for images. Never an Anthropic credential.
+Karakeep's own in the `KARAKEEP_OPENCODE_GO_API_KEY` secret, `deepseek-v4.1-flash`
+for text and `gemini-4-argon` for images. Never an Anthropic credential.
 
 Without the secret Karakeep saves and fetches and tags nothing. Setting it
 later is `gh secret set KARAKEEP_OPENCODE_GO_API_KEY` and an edge `services`
