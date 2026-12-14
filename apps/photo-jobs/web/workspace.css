@@ -234,7 +234,9 @@ body.fit #bar { flex: none; }
 dialog#viewer { inset: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; border-radius: 0; background: #000; overflow: hidden; }
 dialog#viewer[open] { display: grid; grid-template-columns: minmax(0, 1fr) 340px; }
 .vw-stage { position: relative; min-width: 0; min-height: 0; background: #000; }
-.vw-slot { position: absolute; inset: 0; display: grid; place-items: center; }
+/* One track the size of the stage: without it the row grows to the picture's own height once the 1600px
+   preview arrives, and "contain" then fits it to that, so only the top of the photo shows. */
+.vw-slot { position: absolute; inset: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; }
 .vw-slot > img, .vw-slot > video, .vw-compare img, .vw-compare video { width: 100%; height: 100%; object-fit: contain; display: block; }
 .vw-slot .blank { color: #a3a3a3; font: 12px var(--mono); padding: 24px; text-align: center; }
 .vw-step { position: absolute; top: 0; bottom: 0; width: 72px; border: 0; padding: 0; background: transparent; color: #fff; cursor: pointer; display: grid; place-items: center; opacity: .6; }
