@@ -249,7 +249,8 @@ the ticked photos where they are, in Immich, and puts a copy in a folder of the 
 (`/media/_family`), an existing one or a new name; on this NAS the copy is a reflink and takes no
 extra space. **Family only** moves them there, out of the library and Immich. A photo already in
 that family folder (same name, same bytes) is left out. Undo takes a copy away again, unless it
-has changed since. A new folder in the family share keeps the share's own permissions, so the
+has changed since, and a family folder the run made goes too once it is empty (the family's own
+folders are never removed). A new folder in the family share keeps the share's own permissions, so the
 family can open it; only folders on the owner's side get the owner's private mode.
 
 ## Seeing the photos
