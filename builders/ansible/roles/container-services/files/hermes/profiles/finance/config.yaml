@@ -27,5 +27,16 @@ terminal:
   backend: local
   cwd: /opt/data/profiles/finance/workspace
   timeout: 60
+# Nobody can answer an approval prompt from Sure: an escalated command used
+# to wait out the 300 s default while Sure gave up after 120 s (2026-12-14,
+# a `mktemp` in the first real question). So the guardian is told what this
+# profile does, and an unanswered prompt fails closed in seconds.
 approvals:
   mode: smart
+  timeout: 10
+  smart_policy: >-
+    This profile only reads the owner's finance app over HTTP. Approve curl
+    GET requests to $SURE_URL with the X-Api-Key header, piped into python3,
+    jq, sort or head that only parse the output. Deny anything that writes
+    outside the working directory, sends data to any other host, or reads
+    files under /opt/data or /workspace.

@@ -306,6 +306,18 @@ because it shares sol's quota. A question costs about three model calls and
 container, so it can read what the default profile can; what limits it is
 who can call it (one key, held by Sure) and `approvals.mode: smart`.
 
+Two things that bit on the first real question (2026-12-14):
+
+- **Nobody can answer an approval prompt from Sure.** An escalated command
+  waited out Hermes's 300 s default while Sure gives up after 120 s. The
+  profile sets `approvals.timeout: 10` and a `smart_policy` saying what it
+  may run, and `SOUL.md` asks for one plain pipeline per command.
+- **A session is named after its first message.** Sure sends no
+  `X-Hermes-Session-Key`, so two chats that open with the same words land in
+  the same Hermes session. If such a session's run died (a restart mid-answer),
+  it stays paused and later chats with that opening get an empty reply
+  (`unknown_execution` in the log). Rewording works around it.
+
 ### Model aliases for API callers
 
 `platforms.api_server.model_routes` in `data/config.yaml` names models a
