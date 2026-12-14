@@ -79,7 +79,7 @@ def _events(cfg):
 
 
 def _rename(cfg, rel, name, day, why, kind, photos):
-    new = f'{day:%Y_%m_%d}_{name}'
+    new = f'{day:%Y_%m_%d}_{core.capitalised(name)}'
     return {'id': f'{kind}:{rel}', 'kind': kind, 'paths': [rel], 'photos': photos, 'why': why,
             'to': {'event': new, 'month': f'{day:%Y-%m}'},
             'target': f'{cfg.library}/{day:%Y}/{day:%m}/{new}'}
