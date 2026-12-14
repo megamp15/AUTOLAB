@@ -6,6 +6,7 @@ every file claims to be, and needs no real photos. Planning, applying, undoing a
 are the real code.
 """
 import base64
+import datetime
 import hashlib
 import json
 import os
@@ -13,6 +14,7 @@ import shutil
 import stat
 import sys
 import tempfile
+import types
 import threading
 import time
 import unittest
@@ -2575,6 +2577,18 @@ class TripsAndDays(Library):
         self.assertEqual(next(iter(self.scan()['suggestions'].values()))['name'], '2025_09_Tokyo_with_Sam')
         self.assertEqual(core.event_name('2025_10_Peru Hike', '2025-09'), '2025_10_Peru_Hike')            # its own year and month are kept
 
+    def test_every_word_of_an_event_name_has_a_capital_but_a_band_keeps_its_own(self):
+        self.assertEqual(core.event_name('night out', '2026-09'), '2026_09_Night_Out')
+        self.assertEqual(core.event_name('2026_09_26_Night_out', '2026-09'), '2026_09_26_Night_Out')
+        self.assertEqual(core.event_name('Empire of the Sun with Polo and Pan Concert', '2026-09'),
+                         '2026_09_Empire_of_the_Sun_with_Polo_and_Pan_Concert')
+        self.assertEqual(core.event_name('Mo Lowda and The Humble', '2023-09'), '2023_09_Mo_Lowda_and_The_Humble')
+        self.assertEqual(core.event_name('FKJ on birthday', '2023-10'), '2023_10_FKJ_on_Birthday')
+        self.assertEqual(core.event_name('the iPhone dump', '2023-10'), '2023_10_the_iPhone_Dump')
+        fix = tidy._rename(types.SimpleNamespace(library='library'), 'library/2026/09/2026_09_Night_out', 'Night_out',
+                           datetime.date(2026, 9, 26), 'one day', 'day', 42)
+        self.assertEqual(fix['to'], {'event': '2026_09_26_Night_Out', 'month': '2026-09'})   # a suggestion capitalises too
+
     def test_a_trip_filed_loose_leaves_the_library_alone_and_files_the_inbox_by_month(self):
         self.scan()
         k = next(iter(self.plan['suggestions']))
@@ -2633,8 +2647,8 @@ class TripsAndDays(Library):
         whole = self.call('GET', '/api/plans/p1')                                 # what stays is not a row, nor is a sidecar
         self.assertEqual(self.call('GET', '/api/plans/p1/moves')['total'], whole['photos'])
         self.call('PATCH', '/api/plans/p1', {'event': {'moment': day['id'], 'name': 'Eid at home'}})
-        self.assertEqual(self.dst('library/2025/05/B1.JPG'), 'library/2025/05/2025_05_Eid_at_home/B1.JPG')
-        self.assertEqual(self.dst('_inbox/phone/B0.JPG'), 'library/2025/05/2025_05_Eid_at_home/B0.JPG')
+        self.assertEqual(self.dst('library/2025/05/B1.JPG'), 'library/2025/05/2025_05_Eid_at_Home/B1.JPG')
+        self.assertEqual(self.dst('_inbox/phone/B0.JPG'), 'library/2025/05/2025_05_Eid_at_Home/B0.JPG')
 
     def test_a_late_evening_at_home_is_a_night_out_to_five_the_next_morning_with_the_evenings_beside_it(self):
         for n in range(6):                                                         # Friday: a few, beside the night out

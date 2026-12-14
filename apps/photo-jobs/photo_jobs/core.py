@@ -1335,10 +1335,21 @@ def send_to_folder(cfg, plan, ids, folder, copy=False):
     return len(chosen)
 
 
+SMALL_WORDS = {'a', 'an', 'and', 'at', 'by', 'feat', 'for', 'in', 'of', 'on', 'the', 'to', 'vs', 'with', 'x'}
+
+
+def capitalised(words):
+    """Every word of an event name with a capital: night_out is Night_Out. A small word (and, of,
+    the, with) is left as written, so a band keeps its own styling (Empire_of_the_Sun,
+    Mo_Lowda_and_The_Humble), and so is a word with a capital in it already (FKJ, iPhone)."""
+    return '_'.join(w[:1].upper() + w[1:] if w.islower() and w not in SMALL_WORDS else w for w in words.split('_'))
+
+
 def event_name(name, month):
-    """A name for an event folder, in the one form they all have: YYYY_MM_Words. 'Tame Impala' for
-    September 2026 is 2026_09_Tame_Impala; a name that already starts with a year and month keeps them."""
-    words = re.sub(r'[^\w]+', '_', (name or '').strip(), flags=re.UNICODE).strip('_')
+    """A name for an event folder, in the one form they all have: YYYY_MM_Words, every word with a
+    capital (see capitalised). 'tame impala' for September 2026 is 2026_09_Tame_Impala; a name that
+    already starts with a year and month keeps them."""
+    words = capitalised(re.sub(r'[^\w]+', '_', (name or '').strip(), flags=re.UNICODE).strip('_'))
     if not words:
         raise ValueError('give the event a name')
     return words if NAMED.match(words) else f'{month[:4]}_{month[5:7]}_{words}'

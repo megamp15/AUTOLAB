@@ -62,7 +62,9 @@ it with four or more photos joins it. It is offered as one event like a trip,
 `YYYY_MM_DD_Night_Out` (`_Nights_Out` for several, `_Halloween_Weekend`, `_New_Years_Eve`).
 A day at home with forty or more photos is grouped as one card and stays loose until
 **Make it an event…** names it. Event names always start with the year and month; type
-`Tame Impala` and the folder is `2026_09_Tame_Impala`. A name you give is offered again by the next
+`Tame Impala` and the folder is `2026_09_Tame_Impala`. Every word gets a capital (`night out` is
+`Night_Out`, and the rename suggestions do the same); small words (and, of, the, with, …) and a word
+with a capital already are left as typed, so a band keeps its styling (`Empire_of_the_Sun`, `FKJ`). A name you give is offered again by the next
 scan. **Keep loose** undoes an event: inbox photos are filed by month, filed photos stay put.
 The **Trips and busy days** chip shows only these cards.
 
