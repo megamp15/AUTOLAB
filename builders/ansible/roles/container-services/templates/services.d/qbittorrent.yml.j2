@@ -46,8 +46,15 @@
         bind:
           create_host_path: false
     mem_limit: {{ autolab_services_memory.qbittorrent }}
+    # When Gluetun restarts on its own, it gets a fresh network and qBittorrent
+    # is left in the old one: no eth0, no DNS, nothing on Gluetun's published
+    # port, while the web page still answers on 127.0.0.1. Docker does not
+    # restart an unhealthy container, so the check stops it instead (TERM to
+    # s6, PID 1) and the restart policy starts it again in Gluetun's current
+    # network. Only a missing eth0 does this, never a slow web page.
+    # docs/gitops/media.md, When Gluetun restarts.
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS -o /dev/null http://127.0.0.1:8080 || exit 1"]
+      test: ["CMD-SHELL", "ip link show eth0 >/dev/null 2>&1 || { kill -TERM 1; exit 1; }; curl -fsS -o /dev/null http://127.0.0.1:8080 || exit 1"]
       start_period: 60s
       interval: 30s
       timeout: 6s

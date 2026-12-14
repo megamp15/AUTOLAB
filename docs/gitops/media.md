@@ -38,6 +38,17 @@ rather than on the home connection. The key and address are the
 `autolab_services_mullvad_cities`. Usenet needs no tunnel: the connection to
 the provider is TLS.
 
+### When Gluetun restarts
+
+Gluetun can restart on its own (a crash, an update of its server list). Docker
+then gives it a new network, and qBittorrent stays in the old one: no `eth0`,
+no DNS, and nothing behind Gluetun's published port, so home shows
+"qBittorrent is down" while Docker still calls it healthy. qBittorrent's
+health check looks for `eth0`; when it is missing the check stops the
+container, and the restart policy starts it again inside Gluetun's current
+network, within about a minute. By hand the fix is the same:
+`docker restart services-qbittorrent-1`.
+
 Every app sees the share whole at `/data`:
 
 ```text
