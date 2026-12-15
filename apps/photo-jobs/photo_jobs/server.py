@@ -264,13 +264,16 @@ class App:
             return 200, browse.files(cfg, one('path'), one('group'), max(0, int(one('offset') or 0)),
                                      max(1, min(int(one('limit') or 200), 2000)), one('q'), one('type'))
         if method == 'GET' and path == '/api/events/tidy':
-            return 200, {'suggestions': tidy.suggestions(cfg, fresh=one('fresh') == '1')}
+            return 200, {'suggestions': [{k: v for k, v in s.items() if k != 'of'} for s in tidy.suggestions(cfg, fresh=one('fresh') == '1')]}
         if method == 'POST' and path == '/api/events/tidy':
             sid = str(body.get('id') or '')
             if body.get('action') == 'dismiss':
                 tidy.dismiss(cfg, sid)
                 return 200, {'dismissed': sid}
-            rels, to = tidy.files_of(cfg, sid)
+            names = body.get('names') or {}
+            if not isinstance(names, dict):
+                raise ValueError('names must say what to call each place')
+            rels, to = tidy.files_of(cfg, sid, names)
             return 202, {'job': j.start_refile(rels, to)}
         if method == 'POST' and path == '/api/filed/move':
             paths, to = body.get('paths', []), body.get('to')

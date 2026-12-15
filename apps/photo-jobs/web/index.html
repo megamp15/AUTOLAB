@@ -1834,10 +1834,10 @@
     try { F.tidy = (await api('/events/tidy' + (fresh ? '?fresh=1' : ''))).suggestions; } catch (e) { F.tidy = []; fail(e); }
     if (state.tab === 'filed' && !F.open) render();
   }
-  const TIDY = { day: 'Add the day', date: 'Fix the day', merge: 'Merge' };
+  const TIDY = { places: 'Split by place', day: 'Add the day', date: 'Fix the day', merge: 'Merge' };
   function tidyPanel(F) {
     const box = el('div', 'panel'); box.style.marginBottom = '12px';
-    if (F.tidy == null) { box.append(el('div', 'muted', 'Looking for events to rename or merge…')); return box; }
+    if (F.tidy == null) { box.append(el('div', 'muted', 'Looking for events to rename, split or merge…')); return box; }
     if (!F.tidy.length) return null;
     const head = el('h3', null, `Suggested for your events · ${F.tidy.length}`); head.style.marginTop = '0';
     box.append(head,
@@ -1847,9 +1847,20 @@
       const row = el('div', 'row'); row.style.cssText = 'gap:10px;align-items:center;padding:6px 0';
       const from = s.paths[0].split('/').pop(), to = s.target.split('/').pop();
       const what = el('div', 'grow');
-      what.append(el('div', null, `${TIDY[s.kind]}: ${from} → ${s.kind === 'merge' ? 'into ' : ''}${to}`), el('div', 'why', `${s.why} · ${s.photos} photo${s.photos === 1 ? '' : 's'}`));
+      const names = {};
+      what.append(el('div', null, s.kind === 'places' ? `${TIDY.places}: ${from}` : `${TIDY[s.kind]}: ${from} → ${s.kind === 'merge' ? 'into ' : ''}${to}`), el('div', 'why', `${s.why} · ${s.photos} photo${s.photos === 1 ? '' : 's'}`));
+      if (s.kind === 'places') {
+        const places = el('div', 'row'); places.style.cssText = 'gap:8px 14px;flex-wrap:wrap;margin-top:8px';
+        s.places.forEach(p => {
+          const cell = el('label', 'row'), name = el('input', 'field'); cell.style.gap = '6px'; name.value = p.name; name.style.width = '190px'; name.autocomplete = 'off'; name.spellcheck = false;
+          name.setAttribute('aria-label', `Name for ${p.name}`); name.title = 'The nearest town, to correct. Empty leaves these photos in the trip folder.';
+          name.oninput = () => { names[p.name] = name.value; };
+          cell.append(name, el('span', 'why', `${n0(p.photos)}${p.new ? '' : ' more'}`)); places.append(cell);
+        });
+        what.append(places);
+      }
       const go = actionButton('Apply', async () => {
-        try { watchJob((await api('/events/tidy', { method: 'POST', body: { id: s.id } })).job); F.tidy = F.tidy.filter(x => x !== s); render(); } catch (e) { fail(e); loadTidy(true); }
+        try { watchJob((await api('/events/tidy', { method: 'POST', body: { id: s.id, names } })).job); F.tidy = F.tidy.filter(x => x !== s); render(); } catch (e) { fail(e); loadTidy(true); }
       }, 'primary');
       const no = actionButton('Dismiss', async () => {
         try { await api('/events/tidy', { method: 'POST', body: { id: s.id, action: 'dismiss' } }); F.tidy = F.tidy.filter(x => x !== s); render(); } catch (e) { fail(e); }
@@ -1861,12 +1872,12 @@
     return box;
   }
   async function loadFolder(append) {
-    const F = state.filed, path = F.open, group = F.group, q = F.search || '', type = F.type || '';
+    const F = state.filed, path = F.open + (F.place ? '/' + F.place : ''), group = F.group, q = F.search || '', type = F.type || '';
     const key = qs({ path, group, q, type, offset: append ? F.page.files.length : 0, limit: 160 });
     if (F.request?.key === key) return;
     const request = { key };
     F.request = request;
-    const stillOpen = () => F.request === request && F.open === path && F.group === group && (F.search || '') === q && (F.type || '') === type;
+    const stillOpen = () => F.request === request && F.open + (F.place ? '/' + F.place : '') === path && F.group === group && (F.search || '') === q && (F.type || '') === type;
     try {
       const page = await api('/filed/files?' + key);
       if (!stillOpen()) return;
@@ -1881,7 +1892,7 @@
     }
     if (state.tab === 'filed') render();
   }
-  const openFiled = path => { Object.assign(state.filed, { open: path, page: null, group: '', search: '', type: '', done: null, failed: [] }); state.filed.checked.clear(); render(); };
+  const openFiled = path => { Object.assign(state.filed, { open: path, place: '', page: null, group: '', search: '', type: '', done: null, failed: [] }); state.filed.checked.clear(); render(); };
   const dayLabel = g => g === 'none' ? 'No date' : g.length === 4 ? g : new Date(g + 'T12:00').toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
   function viewFiled() {
     const F = state.filed;
@@ -1902,7 +1913,7 @@
     const n = e => `${e.photos.toLocaleString()} photo${e.photos === 1 ? '' : 's'}`;
     const shownOther = other.filter(o => !q || o.path.toLowerCase().includes(q)), shownEvents = events.filter(e => !q || e.folder.toLowerCase().includes(q));
     let year = '';
-    shownEvents.forEach(e => { if (e.month.slice(0, 4) !== year) { year = e.month.slice(0, 4); grid.append(el('h3', null, year)); } grid.append(card(e, e.folder, n(e))); });
+    shownEvents.forEach(e => { if (e.month.slice(0, 4) !== year) { year = e.month.slice(0, 4); grid.append(el('h3', null, year)); } grid.append(card(e, e.folder, n(e) + (e.places?.length ? ` · ${e.places.length} place${e.places.length === 1 ? '' : 's'}` : ''))); });
     if (shownOther.length) { grid.append(el('h3', null, 'Set aside in _other · not in Immich')); shownOther.forEach(o => grid.append(card(o, o.folder, n(o)))); }
     if (!shownEvents.length && !shownOther.length) grid.append(el('div', 'empty', events.length || other.length ? 'Nothing matches.' : 'No event folders yet.'));
     panel.append(tools, grid); main.append(panel);
@@ -1925,7 +1936,10 @@
     const types = UI.select({ label: 'File type', value: F.type || '', onchange: v => pick('type', v),
       options: [['', 'All file types'], ...F.page.types.map(t => [t, t.toUpperCase()])] });
     const search = searchBox(F.search || '', v => pick('search', v));
-    tools.append(all, groups.el, types.el, search, spacer(), selectButton(), viewSwitch(getView('filed'), v => { setView('filed', v); render(); }));
+    const inside = F.list?.events.find(e => e.path === F.open)?.places || [];
+    const place = inside.length ? UI.select({ label: 'Place', value: F.place || '', onchange: v => { F.group = ''; pick('place', v); },
+      options: [['', 'All places'], ...inside.map(p => [p.name, p.name.replaceAll('_', ' ') + ' · ' + n0(p.photos)])] }) : null;
+    tools.append(all, ...(place ? [place.el] : []), groups.el, types.el, search, spacer(), selectButton(), viewSwitch(getView('filed'), v => { setView('filed', v); render(); }));
     bar.append(tools);
     const shown = F.page.files, cards = new Map(), at = new Map(shown.map((f, i) => [f.path, i]));
     let anchor = null;
@@ -1967,9 +1981,9 @@
   function moveFiled(paths, seen, here = state.filed.open) {
     const F = state.filed, s = paths.length === 1 ? '' : 's', inOther = here.startsWith('_other/');
     const firstMonth = seen.map(f => (f.taken || '').slice(0, 7)).filter(Boolean).sort()[0] || '';
-    const c = { how: 'folder', folder: '', q: '', name: '', month: firstMonth, other: inOther && here.includes('screenshots') ? 'saved' : 'screenshots',
+    const c = { how: 'folder', folder: '', place: '', q: '', name: '', month: firstMonth, other: inOther && here.includes('screenshots') ? 'saved' : 'screenshots',
                 fam: '', famQ: '', famNew: inOther ? '' : here.split('/').pop(), both: true, famList: null };
-    const events = (F.list ? F.list.events : []).filter(e => e.path !== here);
+    const events = F.list ? [...F.list.events] : [];
     const draw = () => {
       dlg.replaceChildren(el('h2', null, `${c.how === 'family' && c.both ? 'Copy' : 'Move'} ${paths.length.toLocaleString()} photo${s}`));
       const hows = segmented([['folder', 'Event', 'Into another event folder that exists'], ['event', 'New event', 'A new event folder for these'], ['loose', 'Loose', 'In the library by month, in no event'],
@@ -1977,15 +1991,19 @@
                               ['trash', '_trash', 'To look over and empty yourself']], c.how, v => { c.how = v; draw(); });
       const detail = el('div'); detail.style.cssText = 'margin-top:14px;min-height:96px';
       const go = el('button', 'btn primary', c.how === 'family' && c.both ? 'Copy' : 'Move'), cancel = el('button', 'btn quiet', 'Cancel'); cancel.onclick = () => dlg.close();
-      const ready = () => { go.disabled = (c.how === 'family' && !(c.fam || c.famNew.trim())) || (c.how === 'folder' && !c.folder) || (c.how === 'event' && (!c.name.trim() || !/^\d{4}-(0[1-9]|1[0-2])$/.test(c.month))); };
+      const ready = () => { go.disabled = (c.how === 'family' && !(c.fam || c.famNew.trim())) || (c.how === 'folder' && (!c.folder || (c.folder === here && !c.place.trim() && !paths.some(p => p.split('/').length > 5)))) || (c.how === 'event' && (!c.name.trim() || !/^\d{4}-(0[1-9]|1[0-2])$/.test(c.month))); };
       const text = t => { const p = el('p', 'muted', t); p.style.margin = '0'; return p; };
       if (c.how === 'folder') {
         const find = el('input', 'field'), list = el('div', 'pick'); find.placeholder = 'Find an event'; find.value = c.q; find.autocomplete = 'off'; find.spellcheck = false; find.style.width = '100%'; find.setAttribute('aria-label', 'Find an event');
         const fill = () => { list.replaceChildren(...events.filter(e => !c.q || e.folder.toLowerCase().includes(c.q.toLowerCase())).map(e => {
           const b = el('button', e.path === c.folder ? 'on' : ''); b.type = 'button'; b.append(el('span', null, e.folder), el('small', null, e.photos.toLocaleString()));
-          b.onclick = () => { c.folder = e.path; fill(); ready(); }; return b; }));
+          b.onclick = () => { c.folder = e.path; fill(); places(); ready(); }; return b; }));
           if (!list.children.length) list.append(text(events.length ? 'No event matches.' : 'Reload Events to list them.')); };
-        find.oninput = () => { c.q = find.value; fill(); }; fill(); detail.append(find, list);
+        const place = el('input', 'field'), had = el('div', 'row'); place.placeholder = 'Place folder inside it (optional), like Cusco'; place.value = c.place; place.autocomplete = 'off'; place.spellcheck = false; place.style.cssText = 'width:100%;margin-top:10px'; place.setAttribute('aria-label', 'Place folder inside the event');
+        had.style.cssText = 'gap:6px;flex-wrap:wrap;margin-top:8px';
+        const places = () => had.replaceChildren(...(events.find(e => e.path === c.folder)?.places || []).map(p => chip(p.name.replaceAll('_', ' '), p.photos, c.place === p.name, () => { c.place = place.value = c.place === p.name ? '' : p.name; places(); ready(); })));
+        place.oninput = () => { c.place = place.value; places(); ready(); };
+        find.oninput = () => { c.q = find.value; fill(); }; fill(); places(); detail.append(find, list, place, had);
       } else if (c.how === 'event') {
         const name = el('input', 'field'), month = el('input', 'field'), row = el('div', 'row'); row.style.gap = '8px';
         name.placeholder = 'Name, like Mt Fuji'; name.value = c.name; name.autocomplete = 'off'; name.spellcheck = false; name.style.flex = '1'; name.setAttribute('aria-label', 'Event name');
@@ -2016,13 +2034,13 @@
       } else detail.append(text('They go to _trash, under the folder they were in. Nothing is deleted: look through _trash and empty it yourself.'));
       const row = el('div', 'row'); row.style.cssText = 'justify-content:flex-end;margin-top:18px';
       go.onclick = async () => {
-        const to = c.how === 'family' ? { family: c.fam || c.famNew.trim(), copy: c.both } : c.how === 'folder' ? { folder: c.folder } : c.how === 'event' ? { event: c.name.trim(), month: c.month } : c.how === 'loose' ? { loose: true } : c.how === 'other' ? { other: c.other } : { trash: true };
+        const to = c.how === 'family' ? { family: c.fam || c.famNew.trim(), copy: c.both } : c.how === 'folder' ? { folder: c.folder, place: c.place.trim() } : c.how === 'event' ? { event: c.name.trim(), month: c.month } : c.how === 'loose' ? { loose: true } : c.how === 'other' ? { other: c.other } : { trash: true };
         dlg.close(); try { watchJob((await api('/filed/move', { method: 'POST', body: { paths, to } })).job); render(); } catch (e) { fail(e); }
       };
       row.append(cancel, go); dlg.append(hows, detail, row); ready();
     };
     draw(); dlg.showModal();
-    if (!F.list) api('/filed').then(l => { F.list = l; events.push(...l.events.filter(e => e.path !== here)); if (dlg.open && c.how === 'folder') draw(); }).catch(() => {});
+    if (!F.list) api('/filed').then(l => { F.list = l; events.push(...l.events); if (dlg.open && c.how === 'folder') draw(); }).catch(() => {});
   }
 
   // ---- No date --------------------------------------------------------------------------------------

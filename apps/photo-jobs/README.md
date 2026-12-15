@@ -242,15 +242,24 @@ an event with only videos); its address carries a version, so the browser keeps 
 Open one to see its photos oldest first, with a chip per day (per year in `_other/`) to look at one
 alone. A Live Photo is one tile, whether its clip is Apple's `.MOV` or Google Takeout's `.MP4`.
 
-Above the cards, **Suggested for your events** offers renames and merges worked out from the dates
-inside each folder: a one-day event gets its day (`2025_05_Houston` → `2025_05_20_Houston`, as the
+Above the cards, **Suggested for your events** offers renames, splits and merges worked out from the dates
+and places inside each folder: a one-day event gets its day (`2025_05_Houston` → `2025_05_20_Houston`, as the
 sorter now names a one-day event), a name with a day its photos are not from takes the day they
 start, and two folders whose days overlap or touch become the bigger one. An event inside a trip
 of four days or more (a concert in the middle of it) is left apart. **Apply** is one run in History
 with Undo; **Dismiss** keeps that suggestion away for good (`state/tidy-dismissed.json`). A better
 word for a place (a trip named after the suburb it started in) still needs you: tick all and Move.
 
-Tick the photos that do not belong and **Move…** sends them to another event, to a new event
+A trip to more than one place is offered as **Split by place**: a folder for each inside the event
+(`2026_10_Peru/Cusco`), for places with 20 photos or more. A city counts as one place. The names are
+the nearest towns', so a park comes out as a town beside it: correct them before you apply, or empty
+one to leave its photos in the trip folder. A photo with no position goes where the one nearest in
+time (four hours) was taken. Photos that reach a split trip later are offered for the places it has.
+The event stays one event and one album; its page has a **Place** menu, and renaming, merging or
+copying the whole event keeps its place folders.
+
+Tick the photos that do not belong and **Move…** sends them to another event (or a place folder in
+one, this one too), to a new event
 (named `YYYY_MM_Words` like the rest; the month defaults to the earliest ticked photo's), loose
 into `library/<year>/<month>` by each photo's own date, to `_other/screenshots` or `_other/saved`,
 or to `_trash`. A clip goes with its still and its sidecars with the photo (`.xmp`, Google's

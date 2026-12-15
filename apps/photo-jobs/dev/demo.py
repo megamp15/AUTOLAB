@@ -119,6 +119,10 @@ if not dates_file.exists():
     for i in range(3):
         put(f'_inbox/Pixel/TYO_night_{i}.jpg', blob(f'tyon{i}'), f'2025:09:28 21:0{i}:00')
         looks[f'_inbox/Pixel/TYO_night_{i}.jpg'] = TOKYO
+    for i in range(50):                  # a trip to two places, offered as Split by place
+        rel, cusco = f'library/2025/11/2025_11_Peru/PERU_{i:02d}.JPG', i < 26
+        put(rel, blob(f'peru{i}'), f'2025:11:{"03" if cusco else "09"} 1{i % 10}:{i:02d}:00')
+        looks[rel] = {'lat': -13.52, 'lon': -71.97} if cusco else {'lat': -12.06, 'lon': -77.04}
     for rel, when, look in (('_inbox/Pixel/Screenshot_20250810-101500.png', '2025:08:10 10:15:00', {'model': '', 'w': 1080, 'h': 2400}),
                             ('_inbox/loose/IMG-20250702-WA0003.jpg', '2025:07:02 18:00:00', {'model': ''}),
                             ('library/2025/06/IMG_2300.PNG', '2025:06:03 08:00:00', {'model': '', 'w': 1179, 'h': 2556}),

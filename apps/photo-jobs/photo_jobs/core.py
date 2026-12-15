@@ -1355,6 +1355,14 @@ def event_name(name, month):
     return words if NAMED.match(words) else f'{month[:4]}_{month[5:7]}_{words}'
 
 
+def place_name(name):
+    """A name for a place folder inside an event (2026_10_Peru/Cusco): words like an event's, no date."""
+    words = capitalised(re.sub(r'[^\w]+', '_', (name or '').strip(), flags=re.UNICODE).strip('_'))
+    if not words or words.isdigit():
+        raise ValueError('give the place a name, like Cusco')
+    return words
+
+
 def set_event(cfg, plan, moment, name=None):
     """Make a trip or a busy day an event with this name (or rename it), or with no name file its
     photos loose again: those from the inbox by month, those already filed where they are. Only the
