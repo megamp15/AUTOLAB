@@ -1,0 +1,10 @@
+# Managed by Ansible - roles/docker-host. Local edits are overwritten.
+#
+# Published ports bind to the tailnet address. Wait for it, at most
+# {{ autolab_docker_tailnet_wait_seconds }} s, then start regardless ("-": a timeout is not a failure).
+# No wait at all on a host where tailscaled is not enabled.
+[Unit]
+After=tailscaled.service
+
+[Service]
+ExecStartPre=-/usr/bin/timeout {{ autolab_docker_tailnet_wait_seconds }} /bin/sh -c 'systemctl is-enabled -q tailscaled.service || exit 0; until ip -4 -o addr show dev tailscale0 2>/dev/null | grep -q inet; do sleep 2; done'

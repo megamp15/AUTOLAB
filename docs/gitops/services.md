@@ -40,6 +40,7 @@ bump is a pull request.
 | `diun` | a notification when a pinned image has a newer tag. Never updates anything | — |
 | `code-server` | on the workstation [quasar](workstations.md): browser-based VS Code, up while the desktop is on — see [below](#code-server) | 8443 |
 | `t3` | on the workstation [quasar](workstations.md#t3-code): T3 Code's server beside code-server (same image, home and workspace); no passkey, T3's own pairing tokens | 3773 |
+| `immich-ml` | on the workstation [quasar](workstations.md#immich-machine-learning): Immich's machine learning on the desktop's GPU, for Immich on the NAS. No name and no login: the NAS reaches the port on the tailnet address | 3003 |
 | `adventurelog` | on [nebula](nebula.md): a travel log that pulls its photos from Immich, Pocket ID sign-in — see [adventurelog](adventurelog.md) | 8098 |
 | `forgejo` | on [nebula](nebula.md): the lab's git host — mirrors of upstream and our forks, Pocket ID sign-in — see [forgejo](forgejo.md) | 8100 |
 | `karakeep` | on [nebula](nebula.md): bookmarks that fetch the page and the video and tag themselves, Pocket ID sign-in — see [karakeep](karakeep.md) | 8107 |

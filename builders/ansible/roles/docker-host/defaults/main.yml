@@ -17,6 +17,20 @@ autolab_docker_packages:
   - docker.io
   - "{{ autolab_docker_compose_package }}"
 
+# The NVIDIA Container Toolkit, for a host whose containers are given its
+# GPU. Ubuntu packages only the library half (libnvidia-container), not the
+# hook Docker calls, so this one comes from NVIDIA's own repository. On WSL
+# the GPU driver is the Windows one: nothing else NVIDIA is installed here.
+autolab_docker_nvidia: false
+autolab_docker_nvidia_apt_key_url: "https://nvidia.github.io/libnvidia-container/gpgkey"
+autolab_docker_nvidia_apt_repo: >-
+  https://nvidia.github.io/libnvidia-container/stable/deb/{{
+  'arm64' if ansible_facts['architecture'] == 'aarch64' else 'amd64' }}
+
+# How long dockerd waits at boot for the tailnet address before starting
+# anyway (the drop-in in tasks/main.yml).
+autolab_docker_tailnet_wait_seconds: 90
+
 # Docker's default json-file driver never rotates: one chatty container fills
 # the disk, and the first symptom is the host, not the container. Applied when
 # a container is created, so existing containers keep their current setting

@@ -86,12 +86,16 @@ file changes.
  quasar ─ Docker ─ code-server :8443 ┐ one image, one home (~/.t3, logins),
                  └ t3          :3773 ┘ one workspace:
                                        ~/workspace/{AUTOLAB,COSMOS,QNTA,PARADIGM}/<repo>
+
+ Immich on the NAS ── quasar:3003 (tailnet) ── immich-ml ── the GPU
 ```
 
 | service | what | see |
 |---|---|---|
 | `code-server` | browser VS Code, 6 GB and 8 threads of the desktop | [services](services.md#code-server) |
 | `t3` | T3 Code's server: threads run by Claude Code, Codex and OpenCode in the same home and workspace, 4 GB and 6 threads | [below](#t3-code) |
+
+| `immich-ml` | Immich's machine learning on the GPU, for Immich on the NAS, 4 GB | [below](#immich-machine-learning) |
 
 Paradigm Prints' own services (its Hindsight, its Hermes) do **not** run here:
 they run on Paradigm's own infrastructure, a separate WSL distro on the same
@@ -276,3 +280,60 @@ WSL2 passes the desktop's NVIDIA GPU through: the Windows driver provides
 install a Linux NVIDIA driver inside WSL. For CUDA builds, install only the
 CUDA toolkit (the `wsl-ubuntu` repository); for containers, the NVIDIA
 Container Toolkit.
+
+`autolab_docker_nvidia: true` on the host makes the `docker-host` role install
+that toolkit from NVIDIA's apt repository (Ubuntu packages only its library)
+and restart Docker once so it finds the hook. A service then asks for the GPU
+with a `driver: nvidia` device reservation, as `immich-ml` does.
+
+## Immich machine learning
+
+Immich runs on the NAS, which has no GPU. Its machine learning (search by
+content, faces, text in photos) is a separate container that the server calls
+over HTTP, so that one part runs here.
+
+```text
+ singularity (NAS)                      quasar (desktop, GPU)
+ immich-server ── 1st: quasar:3003 ───► immich-ml (CUDA)
+        └──────── 2nd: its own ML container (CPU), while the desktop is off
+```
+
+- **This side** is the `immich-ml` service: the `-cuda` image, the model cache
+  in `/opt/autolab/services/immich-ml/cache`, port 3003 on the tailnet address.
+  It holds no photos. The endpoint has no login, so it has no name under
+  `*.lab.<zone>` and no port in the catalog.
+- **The NAS side** is two lines in `/volume1/docker/immich/immich-config.yaml`,
+  which is not in this repository (it holds the OAuth secret), then
+  `docker restart immich_server`:
+
+  ```yaml
+  machineLearning:
+    urls: ["http://<quasar's tailnet address>:3003", "http://immich-machine-learning:3003"]
+  ```
+
+  Immich tries the addresses in order and checks every 30 s which are up. The
+  address, not the name: the container does not resolve tailnet names.
+- **Versions move together.** The image here is pinned to the release the NAS
+  runs (`autolab_services_images.immich_ml`); the NAS follows the `v3` tag.
+  After the NAS pulls a new release, bump the pin and run `13`.
+- **Both sides use the same models.** A photo embedded by one model cannot be
+  searched with another, so a model change in Immich's settings is followed by
+  re-running Smart Search on all photos.
+- **Only machine learning moves.** Thumbnails and video transcoding read and
+  write the library and the database, which are on the NAS; they stay there.
+- The models unload after five idle minutes (`MACHINE_LEARNING_MODEL_TTL`),
+  which gives the GPU's memory back to the desktop.
+
+Check it from any tailnet machine: `curl http://quasar.<tailnet>:3003/ping`
+answers `pong`; `nvidia-smi` on quasar shows a `python` process while a job runs.
+
+## Docker waits for the tailnet at boot
+
+Container ports are published on the tailnet address, which exists only once
+tailscaled is up. On 2026-12-11 dockerd won that race on quasar: Docker 29
+started `code-server` and `t3` without their ports and never added them back,
+so both were healthy and unreachable after a cold boot until recreated
+(`docker compose up -d --force-recreate`). The `docker-host` role now installs
+a drop-in on `docker.service` that waits up to 90 s for `tailscale0` to have
+an address. Docker 26 on the VMs fails the container instead, and
+`autolab-services.service` starts it again; the drop-in covers them too.

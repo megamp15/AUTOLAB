@@ -1,0 +1,35 @@
+  # Immich's machine learning (search by content, faces, text in photos), on a
+  # GPU. Immich itself stays on the NAS, which has none: its server sends each
+  # preview here over HTTP and stores the answer, so this container holds no
+  # photos and needs no share. The NAS lists this address first and its own
+  # CPU container second (machineLearning.urls in its config file), so the
+  # work falls back there while the desktop is off. docs/gitops/workstations.md.
+  #
+  # The endpoint has no login of its own. It answers on the tailnet address
+  # only, and there is no name for it under *.lab.<zone>.
+  immich-ml:
+    image: {{ autolab_services_images.immich_ml }}
+    labels:
+      dockhand.tags: immich
+    restart: unless-stopped
+    mem_limit: {{ autolab_services_immich_ml_memory }}
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    # The models unload after this many seconds without a request, which gives
+    # the GPU's memory back to whoever sits at the desktop.
+    environment:
+      MACHINE_LEARNING_MODEL_TTL: "{{ autolab_services_immich_ml_model_ttl }}"
+    # The NVIDIA Container Toolkit on the host (docker-host, autolab_docker_nvidia)
+    # is what answers this request.
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    # The models, downloaded on first use: a few GB, and nothing to back up.
+    volumes:
+      - {{ autolab_services_root }}/immich-ml/cache:/cache
+    ports:
+      - "{{ autolab_services_tailscale_ip }}:{{ autolab_services_immich_ml_port }}:3003"
