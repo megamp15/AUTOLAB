@@ -40,6 +40,37 @@ same corruption story as Postgres, and the vault's durable copy is GitHub.
 Neither is in the nightly dumps yet; losing `data` means pairing WhatsApp
 again and losing chat history, not notes.
 
+### A new release
+
+The pin is `autolab_services_images.hermes`. Three things happen by themselves
+on the first start of a new image, so it takes minutes, not seconds (222 s for
+v0.23.3 to v1.0.4):
+
+- `config.yaml` is migrated in place, for every profile. The old one is kept
+  in `data/backups/config/`.
+- The Python packages of the installed plugins (Hindsight) are rebuilt, from
+  the internet.
+- Plugins upstream marks as default are installed in every profile. v1.0
+  brings `google`, `hermes-mobile-app-connector`, `qqbot` and `weixin`. They do
+  nothing until set up; one that is removed stays removed.
+
+The chat databases are migrated too, and an older image may not read them, so
+going back means the old pin **and** a copy of `data` from before. Take one with the container stopped, then
+run the deploy:
+
+```sh
+sudo docker stop services-hermes-1
+sudo cp -a /opt/autolab/services/hermes/data /opt/autolab/services/hermes/data.before-<version>
+sudo docker start services-hermes-1
+```
+
+Run `hermes` inside the container as its own user (`docker exec -u hermes`).
+As root it can leave a root-owned lock behind, and the gateway then restarts
+for ever (upstream #168959).
+
+Keep the `timezone` on a profile's scheduled job: without it, a job in a named
+profile can run only every second time (upstream #167961).
+
 ## Which model, and whose account
 
 The owner's Claude plan is for Claude Code only. Anthropic's consumer terms
@@ -120,7 +151,7 @@ docker exec -it -u hermes services-hermes-1 hermes whatsapp
 # choose self-chat, scan the QR under WhatsApp → Linked devices → Link a device
 ```
 
-The session is saved under `data/platforms/whatsapp/session` and survives
+The session is saved under `data/whatsapp/session` and survives
 restarts. It grants full access to the WhatsApp account: it is `0700`, the
 operator's, and is never copied anywhere. If WhatsApp unlinks it (phone
 reset, app update), run the same command again. Use a terminal at least 60
@@ -154,6 +185,11 @@ operator account inside the container, which sees the two mounts and nothing
 else of the host.
 
 ## The dashboard
+
+Upstream has deprecated this dashboard and will remove it; v1.0.4 still ships
+it. Its replacement is the Webapp, served by the gateway itself on 9120
+(`webapp:` in `config.yaml`), with the same login settings. Not switched on
+here yet.
 
 `hermes.lab.<zone>`: Hermes's own web dashboard, run inside the gateway's
 container by `HERMES_DASHBOARD=1`, the image's own supervised slot. Status, Chat, Sessions, Config,

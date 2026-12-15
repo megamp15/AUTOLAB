@@ -47,7 +47,9 @@
     cpus: {{ autolab_services_hermes_cpus }}
     healthcheck:
       test: ["CMD-SHELL", "hermes gateway status >/dev/null 2>&1 && curl -fsS -o /dev/null http://127.0.0.1:9119/api/status || exit 1"]
-      start_period: 90s
+      # The first start on a new release rebuilds the plugins' Python packages
+      # before the gateway opens: 222 s measured for v1.0.4.
+      start_period: 360s
       interval: 60s
       timeout: 15s
       retries: 3

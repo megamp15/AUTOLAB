@@ -217,7 +217,7 @@ autolab_services_images:
   paradigm_tunnel: "cloudflare/cloudflared:2026.11.1"
   # Hermes Agent, the official image: Python runtime, Node for the WhatsApp
   # bridge, git, and s6 to keep the gateway up. A release tag, never `latest`.
-  hermes: "nousresearch/hermes-agent:v0.23.3"
+  hermes: "nousresearch/hermes-agent:v1.0.4"
   # The full image: local embeddings and reranker, so only extraction goes to
   # the model provider. docs/gitops/hindsight.md.
   hindsight: "ghcr.io/vectorize-io/hindsight:1.3.0"
