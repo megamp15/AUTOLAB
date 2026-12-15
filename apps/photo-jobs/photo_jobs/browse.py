@@ -57,6 +57,18 @@ def _cover(cfg, rel):
     return {'cover': inside, 'version': f'{st.st_size:x}-{st.st_mtime_ns:x}'}
 
 
+def places_in(cfg, rel):
+    """The place folders inside an event, each with how many photos and videos it holds."""
+    return [{'name': n, 'photos': k} for n in core.subfolders(cfg, rel) if (k := len(_media(cfg.abs(f'{rel}/{n}'))))]
+
+
+def event_of(cfg, path):
+    """The event folder a filed file is in, at any depth ('library/2026/10/2026_10_Peru'), or ''."""
+    parts = cfg.rel(path).split(os.sep)
+    inside = len(parts) > 4 and parts[0] == cfg.library and core.YEAR.match(parts[1]) and core.MONTH.match(parts[2])
+    return '/'.join(parts[:4]) if inside else ''
+
+
 def folders(cfg):
     """Every folder there is to look through: the library's events, newest first, and the folders
     under _other, each with how many photos and videos it holds and the file its card shows."""
@@ -64,7 +76,7 @@ def folders(cfg):
     for e in albums._events(cfg):
         rel = f'{cfg.library}/{e["path"]}'
         events.append({'path': rel, 'folder': e['folder'], 'title': e['title'], 'month': f'{e["year"]}-{e["month"]}',
-                       'photos': len(_media(cfg.abs(rel))), **_cover(cfg, rel)})
+                       'photos': len(_media(cfg.abs(rel))), 'places': places_in(cfg, rel), **_cover(cfg, rel)})
     events.sort(key=lambda e: (e['month'], e['folder']), reverse=True)
     other = [{'path': f'{suggest.OTHER}/{n}', 'folder': n, 'photos': len(_media(cfg.abs(f'{suggest.OTHER}/{n}'))),
               **_cover(cfg, f'{suggest.OTHER}/{n}')} for n in core.subfolders(cfg, suggest.OTHER)]
@@ -72,9 +84,9 @@ def folders(cfg):
 
 
 def _browsable(cfg, rel):
-    """The folder as a clean relative path when it is an event folder or inside _other."""
+    """The folder as a clean relative path when it is an event folder, a place inside one, or inside _other."""
     parts = os.path.relpath(cfg.abs(rel), cfg.root).split(os.sep)
-    event = len(parts) == 4 and parts[0] == cfg.library and core.YEAR.match(parts[1]) and core.MONTH.match(parts[2])
+    event = len(parts) in (4, 5) and parts[0] == cfg.library and core.YEAR.match(parts[1]) and core.MONTH.match(parts[2])
     if not (event or (len(parts) >= 2 and parts[0] == suggest.OTHER)) or any(p.startswith('.') for p in parts):
         raise ValueError(f'not an event folder or a folder in {suggest.OTHER}: {rel}')
     return '/'.join(parts)
@@ -144,19 +156,32 @@ def _target(cfg, to):
         folder = _browsable(cfg, str(to['folder']))
         if not os.path.isdir(cfg.abs(folder)):
             raise ValueError(f'no such folder: {folder}')
+        if to.get('place'):
+            if folder.split('/')[0] != cfg.library or folder.count('/') != 3:
+                raise ValueError('a place goes inside an event folder')
+            folder = f'{folder}/{core.place_name(str(to["place"]))}'
         return 'folder', folder
+    if to.get('places'):
+        event = _browsable(cfg, str(to['places']['in']))
+        if event.split('/')[0] != cfg.library or event.count('/') != 3:
+            raise ValueError('places go inside an event folder')
+        return 'places', {rel: f'{event}/{core.place_name(n)}' for rel, n in to['places']['of'].items()}
     raise ValueError('choose where the photos go')
 
 
 def moves(cfg, rels, to):
     """(moves, left) to take these photos out of the folders they are in: an event, _other, or any
     other folder of the media folder but _trash (the inbox too, for a photo you place by hand). `to` is one of
-    {'folder': an existing event or _other folder}, {'event': a name, 'month': 'YYYY-MM'} for an
+    {'folder': an existing event or _other folder}, the same with 'place': a name for a place folder
+    inside that event, {'places': {'in': an event, 'of': {file: place}}} to split an event into its
+    places, {'event': a name, 'month': 'YYYY-MM'} for an
     event of their own (the month defaults to the earliest photo's), {'loose': True} for the
     library by month with no event, {'other': 'screenshots' or 'saved'}, {'trash': True},
     {'family': a folder in the family share} to move them there (family only), and the same with
     'copy': True to leave them here and put a copy there (in both). A photo already in that family
     folder, the same bytes under the same name, is left out.
+
+    An event that goes whole (a rename, a merge, a copy for the family) keeps its place folders.
 
     A Live Photo's clip and a photo's sidecars (.xmp, Google's .json, an iPhone's .AAE) go with it
     and keep the same name; a sidecar listed among `rels` is not refused, it simply goes with its photo. A name already at
@@ -192,6 +217,9 @@ def moves(cfg, rels, to):
         if not MONTH.match(month):
             raise ValueError('none of these photos has a date: say which month the event was in')
         value = f'{cfg.library}/{month[:4]}/{month[5:7]}/{core.event_name(value, month)}'
+    going = set(mains)
+    flat = how == 'folder' and value.split('/')[0] == cfg.library and value.count('/') > 3      # into a place: no places inside a place
+    whole = {e for e in {event_of(cfg, p) for p in mains} if e and e != value and not flat and going.issuperset(_media(cfg.abs(e)))}
     out, left, taken = [], [], set()
     free = lambda rel: rel.lower() not in taken and not os.path.lexists(cfg.abs(rel))
     for head, members in units.items():
@@ -205,8 +233,11 @@ def moves(cfg, rels, to):
             folder = f'{cfg.library}/{t[:4]}/{t[5:7]}'
         elif how == 'other':
             folder = suggest.other_folder('screenshot' if value == suggest.SHOTS else 'saved', t)
+        elif how == 'places':
+            folder = value[cfg.rel(head)]
         else:
-            folder = value
+            event = event_of(cfg, head)
+            folder = '/'.join([value, *cfg.rel(head).split(os.sep)[4:-1]]) if event in whole else value
         if folder is not None and os.path.dirname(cfg.rel(head)) == folder:
             left.append({'src': cfg.rel(head), 'note': 'already there'})
             continue

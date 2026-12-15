@@ -2933,6 +2933,103 @@ class TidyEvents(Library):
         self.assertTrue(houston['cover'].endswith('.JPG') and houston['version'])
 
 
+class PlaceFolders(Library):
+    """A trip to more than one place: a folder for each inside the event."""
+
+    PERU, CUSCO, LIMA = 'library/2026/10/2026_10_Peru/', (-13.518, -71.978), (-12.056, -77.05)
+
+    def setUp(self):
+        super().setUp()
+        self.app = server.App(self.cfg)
+        self.facts = {}
+        for n in range(20):
+            self.shot(f'{self.PERU}C{n:02d}.JPG', f'2026-10-03 10:{n:02d}:00', self.CUSCO)
+            self.shot(f'{self.PERU}L{n:02d}.JPG', f'2026-10-11 10:{n:02d}:00', self.LIMA)
+        self.put(self.PERU + 'C00.MOV', 'its clip', '2026:10:03 10:00:00')
+        self.put(self.PERU + 'C00.JPG.xmp', 'sidecar')
+        self.shot(self.PERU + 'N1.JPG', '2026-10-03 12:00:00', None)       # two hours after Cusco
+        self.shot(self.PERU + 'N2.JPG', '2026-10-07 12:00:00', None)       # days from anything
+        real = core.read_facts
+        blank = {'t': '', 'gps': None, 'cam': '', 'w': 0, 'h': 0, 'note': ''}
+
+        def read(paths, *a, **k):
+            return {q: self.facts.get(os.path.basename(q)) or blank for q in paths}
+        core.read_facts = read
+        self.addCleanup(setattr, core, 'read_facts', real)
+
+    def shot(self, rel, t, gps):
+        self.put(rel, rel)
+        self.facts[os.path.basename(rel)] = {'t': t, 'gps': gps, 'cam': 'iPhone', 'w': 4, 'h': 3, 'note': ''}
+
+    wait = TidyEvents.wait
+
+    def call(self, method, path, body=None, query=None):
+        return self.app.route(method, path, query or {}, body or {})
+
+    def split(self):
+        return next((s for s in tidy.suggestions(self.cfg, fresh=True) if s['kind'] == 'places'), None)
+
+    def test_a_trip_to_two_places_is_split_with_your_names_and_undone(self):
+        before, s = self.tree(), self.split()
+        self.assertEqual([p['photos'] for p in s['places']], [21, 20])       # the one with no position went with Cusco
+        self.assertNotIn('of', self.call('GET', '/api/events/tidy')[1]['suggestions'][0])
+        cusco, lima = (p['name'] for p in s['places'])
+        self.call('POST', '/api/events/tidy', {'id': s['id'], 'names': {cusco: 'cusco', lima: 'Lima'}})
+        result, tree = self.wait(), self.tree()
+        self.assertEqual(result['failed'], [])
+        for name in ('Cusco/C00.JPG', 'Cusco/C00.MOV', 'Cusco/C00.JPG.xmp', 'Cusco/N1.JPG', 'Lima/L19.JPG', 'N2.JPG'):
+            self.assertIn(self.PERU + name, tree)
+        event = next(e for e in browse.folders(self.cfg)['events'] if 'Peru' in e['path'])
+        self.assertEqual([(p['name'], p['photos']) for p in event['places']], [('Cusco', 22), ('Lima', 20)])
+        self.assertEqual(browse.files(self.cfg, self.PERU + 'Lima')['total'], 20)
+        self.assertIsNone(self.split())                                     # nothing more to offer
+        core.undo_run(self.cfg, self.app.jobs.run(result['run']))
+        self.assertEqual(self.tree(), before)
+
+    def test_an_empty_name_leaves_those_photos_in_the_trip(self):
+        s = self.split()
+        rels, to = tidy.files_of(self.cfg, s['id'], {s['places'][1]['name']: ' '})
+        self.assertEqual((len(rels), {os.path.basename(r)[0] for r in rels}), (21, {'C', 'N'}))
+        with self.assertRaises(ValueError):
+            tidy.files_of(self.cfg, self.split()['id'], {p['name']: '' for p in s['places']})
+
+    def test_one_place_or_one_day_is_not_split(self):
+        for name in list(self.facts):
+            if name[0] == 'L':
+                self.facts[name]['gps'] = (self.CUSCO[0] + 0.05, self.CUSCO[1])
+        self.assertIsNone(self.split())
+
+    def test_photos_that_come_later_join_the_places_there_are(self):
+        s = self.split()
+        self.app.jobs.start_refile(*tidy.files_of(self.cfg, s['id'], {s['places'][0]['name']: 'Cusco', s['places'][1]['name']: 'Lima'}))
+        self.wait()
+        for n in range(5):
+            self.shot(f'{self.PERU}X{n}.JPG', f'2026-10-11 15:0{n}:00', self.LIMA)
+        self.assertEqual(self.split()['places'], [{'name': 'Lima', 'photos': 5, 'new': False}])
+
+    def test_moving_by_hand_into_a_place_and_a_whole_event_keeps_its_places(self):
+        event = self.PERU.rstrip('/')
+        media = lambda rel: [self.cfg.rel(p) for p in core.files_under(self.cfg.abs(rel)) if core.is_media(p)]
+        moves, _ = browse.moves(self.cfg, [self.PERU + 'L00.JPG'], {'folder': event, 'place': 'machu picchu'})
+        self.assertEqual([m['dst'] for m in moves], [self.PERU + 'Machu_Picchu/L00.JPG'])
+        self.app.jobs.start_refile([self.PERU + 'L00.JPG'], {'folder': event, 'place': 'Lima'})
+        self.wait()
+        renamed, _ = browse.moves(self.cfg, media(event), {'event': '2026_10_Peru_Trek'})
+        self.assertIn('library/2026/10/2026_10_Peru_Trek/Lima/L00.JPG', [m['dst'] for m in renamed])
+        family, _ = browse.moves(self.cfg, media(event), {'family': '2026_10_Peru', 'copy': True})
+        self.assertIn('_family/2026_10_Peru/Lima/L00.JPG', [m['dst'] for m in family])
+        part, _ = browse.moves(self.cfg, [self.PERU + 'Lima/L00.JPG'], {'event': '2026_10_Food'})
+        self.assertEqual([m['dst'] for m in part], ['library/2026/10/2026_10_Food/L00.JPG'])
+        out, _ = browse.moves(self.cfg, [self.PERU + 'Lima/L00.JPG'], {'folder': event})
+        self.assertEqual([m['dst'] for m in out], [self.PERU + 'L00.JPG'])
+        for bad in ({'folder': event, 'place': '../trek/..'}, {'folder': event + '/Lima', 'place': 'Inner'}, {'folder': event, 'place': '05'}):
+            if bad['place'] == '../trek/..':
+                self.assertEqual(browse.moves(self.cfg, [self.PERU + 'L01.JPG'], bad)[0][0]['dst'], self.PERU + 'Trek/L01.JPG')
+                continue
+            with self.assertRaises(ValueError):
+                browse.moves(self.cfg, [self.PERU + 'L01.JPG'], bad)
+
+
 class Pairs(unittest.TestCase):
     def test_pairing_is_by_folder_and_name(self):
         self.assertEqual(pairs.pairs(['/a/IMG_1.HEIC', '/a/IMG_1.MOV', '/b/IMG_1.MOV', '/a/IMG_2.MOV']),
