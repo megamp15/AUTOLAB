@@ -24,9 +24,9 @@ with the least it needs.
    `data/skills/autolab-lab/`.
 3. Its credential: `secret`. Passed to the container's environment by the
    role, never written into a skill.
-4. Its config: only the keys this repository owns. `config.yaml` is also
-   written by Hermes itself; the role must not own a block Hermes writes
-   into.
+4. Its config: the keys this repository owns go in
+   `templates/hermes/managed.yaml.j2`, which Hermes reads and cannot write.
+   `config.yaml` is Hermes's own; the role only seeds it.
 5. `docs/gitops/hermes.md` (the "Context" table), home's AI tab (`aiCard`
    and `AI_EDGES` in the page: `surfaces`).
 6. `pull-request`, then `run-workflow`: `05`, `lab`, `services`,
@@ -40,7 +40,7 @@ with the least it needs.
 |---|---|
 | no reply on WhatsApp | `docker logs services-hermes-1`; the WhatsApp session may need pairing again, by hand: the doc's "WhatsApp" |
 | replies, but cannot read something | that credential expired, or the mount is missing |
-| the dashboard opens but Chat does not connect | the dashboard must run in the gateway's container |
+| `hermes.lab` does not open | `hermes webapp --status` in the container says why the gateway refused to serve it |
 
 ## Guardrails
 
