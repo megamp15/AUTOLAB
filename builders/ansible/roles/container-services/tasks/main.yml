@@ -1615,10 +1615,10 @@
   notify: Restart the services stack
   when: "'hermes' in autolab_services_enabled"
 
-# The dashboard's own login, made once and kept: username, a password, and
+# The Webapp's own login, made once and kept: username, a password, and
 # the key its sessions are signed with. Rotating is deleting the file and
 # rerunning. Read it with `sudo cat /etc/autolab/hermes-dashboard.env`.
-- name: Create the Hermes dashboard login once
+- name: Create the Hermes Webapp login once
   ansible.builtin.shell:
     cmd: |
       set -e
@@ -1645,11 +1645,24 @@
     force: false
   when: "'hermes' in autolab_services_enabled"
 
+# Settings this repository owns go in Hermes's administrator layer, a file it
+# reads and cannot write. The container is recreated when it changes (a label
+# in its service carries the hash).
+- name: Write the Hermes settings this repository owns
+  ansible.builtin.template:
+    src: hermes/managed.yaml.j2
+    dest: /etc/autolab/hermes-managed.yaml
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart the services stack
+  when: "'hermes' in autolab_services_enabled"
+
 # The role once kept a marked block at the end of config.yaml for the
 # dashboard's address. Hermes writes its own settings into whatever section
 # they belong to, markers or not (the theme, the telemetry answer), so every
-# run reverted them and restarted the stack. The address is in the seed now;
-# this only removes the old markers and leaves what is between them.
+# run reverted them and restarted the stack. The address is in the
+# managed file now; this only removes the old markers and leaves what is between them.
 - name: Hand the dashboard block in Hermes's configuration back to Hermes
   ansible.builtin.lineinfile:
     path: "{{ autolab_services_root }}/hermes/data/config.yaml"

@@ -5,16 +5,16 @@
   # and the vault checkout. No Docker socket: an agent with a shell does not
   # also get the daemon.
   #
-  # The dashboard runs in this same container (HERMES_DASHBOARD, the image's
-  # own supervised slot), and is the one published port. It has to: its Chat
-  # page attaches to the gateway on a loopback port, which a sibling
-  # container cannot reach. Its own login sits on top of the passkey, because
-  # it reads and writes .env.
+  # The Webapp (Hermes Desktop in a browser) is served by the gateway itself
+  # on 9120, switched on in hermes/managed.yaml.j2. Its own login sits on top
+  # of the passkey, because it reads and writes .env.
   # See docs/gitops/hermes.md.
   hermes:
     image: {{ autolab_services_images.hermes }}
     labels:
       dockhand.tags: hermes
+      # A changed managed file recreates the container, which reads it at start.
+      autolab.managed-config: "{{ lookup('ansible.builtin.template', 'hermes/managed.yaml.j2') | hash('sha256') }}"
     restart: unless-stopped
     command: ["gateway", "run"]
     security_opt:
@@ -30,9 +30,6 @@
       HERMES_UID: "{{ ansible_facts.getent_passwd.megamp15[1] }}"
       HERMES_GID: "{{ ansible_facts.getent_group.megamp15[1] }}"
       TZ: "{{ autolab_services_timezone }}"
-      HERMES_DASHBOARD: "1"
-      HERMES_DASHBOARD_PORT: "9119"
-      HERMES_DASHBOARD_PUBLIC_URL: "{{ autolab_services_hermes_public_url }}"
       GIT_AUTHOR_NAME: "{{ autolab_services_hermes_git_name }}"
       GIT_AUTHOR_EMAIL: "{{ autolab_services_hermes_git_email }}"
       GIT_COMMITTER_NAME: "{{ autolab_services_hermes_git_name }}"
@@ -43,10 +40,12 @@
       # The lab's own repository, so the agent can explain it. Read-only: it
       # advises; the owner runs the workflows.
       - {{ autolab_services_root }}/hermes/autolab:/workspace/autolab:ro
+      # The file, not the folder: the image keeps files of its own beside it.
+      - /etc/autolab/hermes-managed.yaml:/etc/hermes/config.yaml:ro
     mem_limit: {{ autolab_services_hermes_memory }}
     cpus: {{ autolab_services_hermes_cpus }}
     healthcheck:
-      test: ["CMD-SHELL", "hermes gateway status >/dev/null 2>&1 && curl -fsS -o /dev/null http://127.0.0.1:9119/api/status || exit 1"]
+      test: ["CMD-SHELL", "hermes gateway status >/dev/null 2>&1 && curl -fsS -o /dev/null http://127.0.0.1:9120/api/status || exit 1"]
       # The first start on a new release rebuilds the plugins' Python packages
       # before the gateway opens: 222 s measured for v1.0.4.
       start_period: 360s
@@ -54,7 +53,7 @@
       timeout: 15s
       retries: 3
     ports:
-      - "{{ autolab_services_tailscale_ip }}:{{ autolab_services_ports.hermes }}:9119"
+      - "{{ autolab_services_tailscale_ip }}:{{ autolab_services_ports.hermes }}:9120"
       # The API server, for Sure on nebula: /p/finance/ with the finance
       # profile's key. The default profile's key stays with COSMOS alone.
       - "{{ autolab_services_tailscale_ip }}:{{ autolab_services_ports.hermes_api }}:8642"

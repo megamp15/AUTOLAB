@@ -1,0 +1,12 @@
+# Managed by Ansible — roles/container-services. Mounted read-only at
+# /etc/hermes/config.yaml, Hermes's administrator layer: the keys here win
+# over its own config.yaml, which Hermes keeps and this role only seeds.
+webapp:
+  enabled: true
+  # Inside the container; the published port is on the tailnet address only.
+  host: 0.0.0.0
+  port: 9120
+  public_url: "{{ autolab_services_hermes_public_url }}"
+# Read by the Webapp too: whose X-Forwarded-* headers it may believe.
+dashboard:
+  trusted_proxies: {{ autolab_services_hermes_trusted_proxies | to_json }}

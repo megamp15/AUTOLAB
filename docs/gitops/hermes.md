@@ -17,16 +17,16 @@ on the Mac through Obsidian.
 ## What runs
 
 One container, `hermes`, from the official image, pinned by release tag. It
-runs `gateway run` and the dashboard under the image's own supervisor, as the
-operator account, with two bind mounts:
+runs `gateway run` under the image's own supervisor, as the operator account,
+with two writable bind mounts:
 
 | host | container | holds |
 |---|---|---|
 | `/opt/autolab/services/hermes/data` | `/opt/data` | `.env`, `config.yaml`, the SQLite state, sessions, memories, skills, the paired WhatsApp session |
 | `/opt/autolab/services/hermes/vault` | `/workspace/vault` | the vault checkout; the gateway's working directory |
 
-The gateway has no port and no Docker socket; the dashboard, in the same
-container, is the one published port (below). Everything the gateway does is outbound:
+The gateway has no Docker socket. It publishes the Webapp (below) and its API
+server, both on the tailnet address only. Everything the gateway does is outbound:
 WhatsApp through the Baileys bridge, the model provider, GitHub. Its own API
 server has two callers. The Chat app in COSMOS reaches it as
 `http://hermes:8642` over the internal `cosmos-agents` network, with the
@@ -184,44 +184,38 @@ to the checkout by `HERMES_WRITE_SAFE_ROOT`. The shell is not: it is the
 operator account inside the container, which sees the two mounts and nothing
 else of the host.
 
-## The dashboard
+## The Webapp
 
-Upstream has deprecated this dashboard and will remove it; v1.0.4 still ships
-it. Its replacement is the Webapp, served by the gateway itself on 9120
-(`webapp:` in `config.yaml`), with the same login settings. Not switched on
-here yet.
+`hermes.lab.<zone>`: Hermes Desktop in a browser, served by the gateway
+itself on 9120. It replaced the old dashboard (9119), which upstream has
+deprecated, on 2026-12-15. Chats, agents, skills, connections, scheduled jobs, files,
+keys and settings, on a phone as well. Its chats are the same agent and memory as
+WhatsApp. Grafana only sees the container.
 
-`hermes.lab.<zone>`: Hermes's own web dashboard, run inside the gateway's
-container by `HERMES_DASHBOARD=1`, the image's own supervised slot. Status, Chat, Sessions, Config,
-API keys, Logs, Analytics, Cron, Skills, MCP, Pairing, Channels. The Chat
-page talks to the same agent and memory as WhatsApp, and Sessions lists both.
-Token use, cost and which model answered what are on Analytics; Grafana
-only sees the container.
+```
+ phone or Mac ──tailnet──▶ Traefik ──passkey──▶ jwst 8106 ──Hermes login──▶ gateway :9120
+```
 
 Two logins, on purpose. Traefik's Pocket ID check first, like every lab
-page. Then Hermes's own username and password: the dashboard reads and
+page. Then Hermes's own username and password: the Webapp reads and
 writes the `.env` that holds the agent's keys, and Hermes refuses to serve
 that on anything but loopback without a login of its own. The credentials
-are generated once on jwst:
+are generated once on jwst, in a file that keeps the dashboard's name because
+upstream's variables do:
 
 ```sh
 ssh megamp15@jwst sudo cat /etc/autolab/hermes-dashboard.env
 ```
 
-It was a second container until 2026-11-17. That does not work: the Chat
-page attaches to the gateway on a loopback port (`ws://127.0.0.1:<port>`),
-which a sibling container cannot reach, so Chat sat on "reconnecting" and
-the status read "Gateway: Stopped". The reconnect loop is in
-`data/logs/tui_gateway_crash.log`. The cost of one container is that the
-dashboard and the gateway restart together.
-
 To rotate, delete that file and rerun the services playbook; every existing
-dashboard session ends. `dashboard.public_url` and `trusted_proxies` are
-seeded with the rest of `config.yaml`, and the URL is also passed as
-`HERMES_DASHBOARD_PUBLIC_URL`. To change the proxies on a running install:
-`hermes config set dashboard.trusted_proxies '["100.64.0.0/10"]'`. Ansible
-does not own any part of the file after the seed: it tried, with a marked
-block, and reverted the theme on every run.
+session ends.
+
+It is switched on in `templates/hermes/managed.yaml.j2`, which is mounted at
+`/etc/hermes/config.yaml`: Hermes's administrator layer. The keys in it win
+over Hermes's own `config.yaml`, key by key, and `hermes config set` refuses
+to change them. Everything else stays Hermes's. That is the way to own a
+setting from here: a marked block in `config.yaml` was tried, and reverted
+the theme on every run. Put a key there only if Hermes should not change it.
 
 ## Context
 

@@ -61,7 +61,7 @@ bump is a pull request.
 | `cosmos` | the owner's personal hub: gateway, API and Postgres, Pocket ID admins only — see [cosmos](cosmos.md) | 8105 |
 | `novaflix` | a private tracker of what a few friends watch, our own app: public gateway, server and Postgres; it signs its own users in, at `novaflix.<zone>` with no `*.lab` name — see [novaflix](novaflix.md) | 8108 |
 | `novaflix-admin` | the same app's account management, which the public gateway does not answer; tailnet-only behind the passkey — see [novaflix](novaflix.md) | 8109 |
-| `hermes` | the owner's agent on WhatsApp, working in a checkout of the notes vault; 8106 is its dashboard behind the passkey, 8121 its API (`hermes-api`), which Sure's chat calls with the finance profile's key — see [hermes](hermes.md) | 8106, 8121 |
+| `hermes` | the owner's agent on WhatsApp, working in a checkout of the notes vault; 8106 is its Webapp behind the passkey, 8121 its API (`hermes-api`), which Sure's chat calls with the finance profile's key — see [hermes](hermes.md) | 8106, 8121 |
 | `hindsight` | shared memory for the owner's agents, one bank per project; 8119 is the control plane behind the passkey, 8120 the API agents call with its key — see [hindsight](hindsight.md) | 8119, 8120 |
 
 ## Where they are reachable
