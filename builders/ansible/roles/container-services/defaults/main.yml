@@ -731,12 +731,14 @@ autolab_services_hermes_autolab_repo: "https://github.com/megamp15/AUTOLAB.git"
 # insist on a login of its own: username and password, generated once on the
 # host into /etc/autolab/hermes-dashboard.env (the variables keep upstream's
 # old dashboard name). public_url and trusted_proxies tell it the name it is
-# reached at and that Traefik's forwarded headers are honest; the tailnet
-# CGNAT range is the bounded CIDR, since horizon's address is not known to
-# this role.
+# reached at and that Traefik's forwarded headers are honest. Docker rewrites
+# the caller of a published port to the bridge gateway, so that is the peer
+# Hermes sees, never horizon: without Docker's range the login cookies lose
+# their Secure flag. Compose picks the bridge's subnet, hence the whole range.
+# Trusting it grants no access: the login is required whatever the address.
 autolab_services_hermes_public_url: "https://hermes.{{ autolab_services_dash_label }}.{{ autolab_services_dash_zone }}"
 autolab_services_hermes_dashboard_user: megamp15
-autolab_services_hermes_trusted_proxies: ["100.64.0.0/10"]
+autolab_services_hermes_trusted_proxies: ["172.16.0.0/12"]
 autolab_services_hermes_git_name: "Hermes"
 autolab_services_hermes_git_email: "hermes@jwst.lab"
 
